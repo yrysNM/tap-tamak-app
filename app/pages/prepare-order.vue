@@ -2,13 +2,13 @@
 const { t } = useI18n()
 import { useDebounceFn, watchDebounced } from "@vueuse/core";
 import {
-    usePhoton,
+    useGeocoder,
     type GeocodedAddress,
-} from "~/composables/usePhoton";
+} from "~/composables/useGeocoder";
 import { usePageToast } from "~/composables/usePageToast";
 import { apiMessage } from "~/utils/apiMessage";
 import { fetchBasket, updateBasketItemQuantity } from "~/utils/basketApi";
-import { isWithinDeliveryRadius } from "~/utils/geoUtils";
+import { DEFAULT_DELIVERY_RADIUS_KM, isWithinDeliveryRadius } from "~/utils/geoUtils";
 import {
     createOrderFromCart,
     prepareOrderFromCart,
@@ -74,7 +74,9 @@ const selectedAddress = ref<AddressCandidate | null>(null);
 const syncingAddressFromSelection = ref(false);
 const addressSearchPending = ref(false);
 const ADDRESS_SEARCH_DEBOUNCE_MS = 500;
-const { geocoding, geocodeError, geocodeAddress } = usePhoton();
+const { geocoding, geocodeError, geocodeAddress } = useGeocoder();
+const mapPickerOpen = ref(false);
+const mapPickerInitial = ref<{ lat: number; lng: number } | null>(null);
 
 const paymentOptions = [
     { value: "card", label: t("l_Payment_card") },
@@ -118,7 +120,8 @@ const addressError = computed(() => {
     if (!addressTouched.value) return "";
     if (!addressLooksValid()) return t("l_Enter_delivery_address");
     if (geocoding.value) return "";
-    if (addressCandidates.value.length > 1 && !selectedAddress.value) {
+    if (mapPickerOpen.value) return "";
+    if (addressCandidates.value.length > 0 && !selectedAddress.value) {
         if (!deliverableCandidates.value.length) {
             return t("l_Address_outside_delivery_zone");
         }
@@ -180,8 +183,9 @@ async function validateAddressRadius(): Promise<boolean> {
         return false;
     }
 
-    // Single match — apply automatically
-    if (results.length === 1) {
+    // Single building match — apply automatically.
+    // Street-level matches (precise=false) must be confirmed on the map.
+    if (results.length === 1 && results[0]!.precise) {
         return applySelectedAddress(results[0]!);
     }
 
@@ -207,7 +211,31 @@ async function validateAddressRadius(): Promise<boolean> {
 function selectAddressCandidate(result: AddressCandidate): void {
     if (!result.withinDeliveryRadius) return;
     addressTouched.value = true;
+    if (!result.precise) {
+        openMapPicker(result);
+        return;
+    }
     applySelectedAddress(result);
+}
+
+function openMapPicker(near?: { lat: number; lng: number } | null): void {
+    mapPickerInitial.value = near
+        ? { lat: near.lat, lng: near.lng }
+        : addressCoords.value ?? selectedAddress.value ?? null;
+    mapPickerOpen.value = true;
+}
+
+function onMapPointConfirmed(result: GeocodedAddress): void {
+    mapPickerOpen.value = false;
+    addressTouched.value = true;
+    addressSearchPending.value = false;
+    geocodeError.value = "";
+    addressCandidates.value = [];
+    const candidate = withDeliveryRadius(result);
+    applySelectedAddress(candidate);
+    if (!candidate.withinDeliveryRadius) {
+        toast.show(t("l_Address_outside_delivery_zone"), "error");
+    }
 }
 
 async function onAddressBlur(): Promise<void> {
@@ -222,6 +250,10 @@ async function validateRequiredFields(): Promise<boolean> {
     phoneTouched.value = true;
     if (!addressLooksValid() || !phoneLooksValid(form.contactPhone)) {
         return false;
+    }
+    // Point chosen on the map (or a confirmed candidate) is already validated.
+    if (selectedAddress.value && form.address === selectedAddress.value.displayName) {
+        return selectedAddress.value.withinDeliveryRadius;
     }
     return await validateAddressRadius();
 }
@@ -567,7 +599,10 @@ function retryBasket(): void {
                         <p v-if="geocoding || addressSearchPending" class="text-[12px] text-caption">
                             {{ t("l_Address_verifying") }}
                         </p>
-                        <div v-else-if="addressCandidates.length > 1" class="space-y-2">
+                        <AddressMapPicker v-if="mapPickerOpen" :initial="mapPickerInitial"
+                            :delivery-center="DELIVERY_CENTER" :delivery-radius-km="DEFAULT_DELIVERY_RADIUS_KM"
+                            @confirm="onMapPointConfirmed" @close="mapPickerOpen = false" />
+                        <div v-else-if="addressCandidates.length > 0 && !selectedAddress" class="space-y-2">
                             <p class="text-[12px] font-medium text-[#555555]">
                                 {{ t("l_Select_matched_address") }}
                             </p>
@@ -576,12 +611,7 @@ function retryBasket(): void {
                                     :key="`${candidate.lat}-${candidate.lng}-${idx}`">
                                     <button type="button"
                                         class="w-full rounded-[14px] border px-3 py-2.5 text-left transition-colors"
-                                        :disabled="!candidate.withinDeliveryRadius" :class="selectedAddress
-                                            && selectedAddress.lat === candidate.lat
-                                            && selectedAddress.lng === candidate.lng
-                                            && selectedAddress.displayName === candidate.displayName
-                                            ? 'border-primary bg-transparent  text-body'
-                                            : candidate.withinDeliveryRadius
+                                        :disabled="!candidate.withinDeliveryRadius" :class="candidate.withinDeliveryRadius
                                                 ? 'border-[#d4d4d4] bg-white text-[#555555] hover:border-[#FF7A00]/60'
                                                 : 'cursor-not-allowed border-red-200 bg-red-50/60 text-[#767676] opacity-80'
                                             " @click="selectAddressCandidate(candidate)">
@@ -589,11 +619,13 @@ function retryBasket(): void {
                                             {{ candidate.displayName }}
                                         </span>
                                         <span class="mt-1 block text-[11px] font-medium"
-                                            :class="candidate.withinDeliveryRadius ? 'text-[#5e7d1a]' : 'text-red-600'">
+                                            :class="!candidate.withinDeliveryRadius ? 'text-red-600' : candidate.precise ? 'text-[#5e7d1a]' : 'text-[#b26a00]'">
                                             {{
-                                                candidate.withinDeliveryRadius
-                                                    ? t("l_Address_in_delivery_zone")
-                                                    : t("l_Address_outside_delivery_zone")
+                                                !candidate.withinDeliveryRadius
+                                                    ? t("l_Address_outside_delivery_zone")
+                                                    : candidate.precise
+                                                        ? t("l_Address_in_delivery_zone")
+                                                        : t("l_Address_street_only_hint")
                                             }}
                                         </span>
                                     </button>
@@ -603,6 +635,12 @@ function retryBasket(): void {
                         <p v-else-if="addressError" class="text-[12px] text-red-600">
                             {{ addressError }}
                         </p>
+                        <button v-if="!mapPickerOpen" type="button"
+                            class="flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-[#FF7A00]/60 px-3 py-2.5 text-[13px] font-semibold text-[#FF7A00]"
+                            @click="openMapPicker()">
+                            <Icon name="material-symbols:location-on-outline-rounded" class="size-4.5" />
+                            {{ t("l_Pick_on_map") }}
+                        </button>
                     </div>
 
                     <!--  <div class="mt-5 grid grid-cols-3 gap-2.5">

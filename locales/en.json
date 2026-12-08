@@ -558,5 +558,10 @@
   "l_Delete_account_active_orders": "Complete or cancel active orders before deleting your account.",
   "l_Failed_delete_account": "Could not delete account. Please try again.",
   "l_Account_deleted": "Your account has been deleted.",
-  "l_Thank_you": "Thank you"
+  "l_Thank_you": "Thank you",
+  "l_Pick_on_map": "Pick on map",
+  "l_Pick_on_map_hint": "Tap the map or drag the pin to set the exact delivery point.",
+  "l_Confirm_map_point": "Use this point",
+  "l_Map_point_coords": "Point: {lat}, {lng}",
+  "l_Address_street_only_hint": "Only the street was found, pick the building on the map"
 }
