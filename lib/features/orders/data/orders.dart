@@ -146,6 +146,7 @@ class Order {
     required this.status,
     required this.paymentCompleted,
     required this.totalAmount,
+    this.payAmount,
     required this.deliveryFee,
     required this.deliveryAddress,
     required this.items,
@@ -166,6 +167,9 @@ class Order {
   final OrderStatus status;
   final bool paymentCompleted;
   final double totalAmount;
+
+  /// Exact amount to transfer (total minus a small discount that keeps it unique); null from older servers.
+  final double? payAmount;
   final double deliveryFee;
   final String deliveryAddress;
   final List<OrderLine> items;
@@ -190,6 +194,9 @@ class Order {
 
   double get itemsTotal => items.fold(0, (s, i) => s + i.subtotal);
 
+  double get amountToPay => payAmount ?? totalAmount;
+  double get payDiscount => totalAmount - amountToPay;
+
   DateTime? get paymentDeadline => hasReceipt
       ? null
       : serverPaymentDeadline ?? createdAt?.add(paymentTimeout);
@@ -204,6 +211,7 @@ class Order {
       status: parseOrderStatus(j['status']),
       paymentCompleted: '${j['paymentStatus']}'.toUpperCase() == 'COMPLETED',
       totalAmount: asDouble(j['totalAmount'] ?? j['itemsTotal']),
+      payAmount: asDoubleOrNull(j['payAmount']),
       deliveryFee: asDouble(j['deliveryFee']),
       deliveryAddress: asString(j['deliveryAddress']),
       items: asMapList(j['items']).map(OrderLine.fromJson).toList(),
