@@ -1,0 +1,99 @@
+definitions:
+  env: &common_vars
+    # Production API (Oracle server).
+    API_BASE_URL: https://api.taptamak.duckdns.org/api/v1
+  scripts:
+    - &flutter_setup
+      name: Flutter packages, analyze, tests
+      script: |
+        set -e
+        flutter pub get
+        flutter analyze
+        flutter test
+
+workflows:
+  ios-app-store-release:
+    name: TapTamaq iOS (Flutter) → TestFlight
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: "TapTamaq App Store Connect2"
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.taptamaq.app
+      groups:
+        - tap_tamaq_ios
+      vars:
+        <<: *common_vars
+        APP_STORE_APPLE_ID: 6782316621
+    triggering:
+      events: [tag]
+      tag_patterns:
+        - pattern: "v*"
+    scripts:
+      - *flutter_setup
+      - name: Code signing
+        script: xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          set -e
+          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          BUILD=$((LATEST + 1))
+          flutter build ipa --release \
+            --build-number="$BUILD" \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - build/ios/archive/Runner.xcarchive/dSYMs/**
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        beta_groups:
+          - Internal Testers
+        submit_to_app_store: false
+
+  android-play-release:
+    name: TapTamaq Android (Flutter) → Google Play internal
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      flutter: stable
+      android_signing:
+        # Codemagic → Code signing identities → Android keystores.
+        # Must be the SAME upload key as the existing Play listing (or a key reset via Play Console).
+        - taptamaq_upload_keystore
+      groups:
+        # Contains GCLOUD_SERVICE_ACCOUNT_CREDENTIALS (Play Console service account JSON)
+        - tap_tamaq_android
+      vars:
+        <<: *common_vars
+        PACKAGE_NAME: com.taptamaq.app
+    triggering:
+      events: [tag]
+      tag_patterns:
+        - pattern: "v*"
+    scripts:
+      - *flutter_setup
+      - name: Build AAB
+        script: |
+          set -e
+          LATEST=$(google-play get-latest-build-number --package-name "$PACKAGE_NAME" || echo 13)
+          BUILD=$((LATEST + 1))
+          flutter build appbundle --release \
+            --build-number="$BUILD" \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
+      - build/app/outputs/mapping/release/mapping.txt
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: true

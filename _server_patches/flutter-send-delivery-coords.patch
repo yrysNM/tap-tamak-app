@@ -1,0 +1,137 @@
+diff --git a/assets/i18n/extra_en.json b/assets/i18n/extra_en.json
+index 5b63061..6140165 100644
+--- a/assets/i18n/extra_en.json
++++ b/assets/i18n/extra_en.json
+@@ -127,5 +127,6 @@
+   "l_Enable_location": "Turn on location",
+   "l_No_cooks_nearby": "No cooks nearby yet",
+   "l_No_cooks_nearby_hint": "There are no cooks within {km} km of you. Check back later.",
+-  "l_Cook_too_far": "{name} is more than {km} km from the delivery address, so you can't order from them to this address. Choose a closer address or another cook."
+-}
+\ No newline at end of file
++  "l_Cook_too_far": "{name} is more than {km} km from the delivery address, so you can't order from them to this address. Choose a closer address or another cook.",
++  "l_Cook_location_unknown": "{name} hasn't set their location, so you can't order delivery from them right now."
++}
+diff --git a/assets/i18n/extra_kk.json b/assets/i18n/extra_kk.json
+index cdaece4..cfb3380 100644
+--- a/assets/i18n/extra_kk.json
++++ b/assets/i18n/extra_kk.json
+@@ -127,5 +127,6 @@
+   "l_Enable_location": "Геолокацияны қосу",
+   "l_No_cooks_nearby": "Жақын маңда әзірге аспаз жоқ",
+   "l_No_cooks_nearby_hint": "Сізден {km} км радиуста аспаз жоқ. Кейінірек қарап көріңіз.",
+-  "l_Cook_too_far": "«{name}» аспазы жеткізу мекенжайынан {km} км-ден алыс, сондықтан бұл мекенжайға одан тапсырыс беру мүмкін емес. Жақынырақ мекенжайды не басқа аспазды таңдаңыз."
+-}
+\ No newline at end of file
++  "l_Cook_too_far": "«{name}» аспазы жеткізу мекенжайынан {km} км-ден алыс, сондықтан бұл мекенжайға одан тапсырыс беру мүмкін емес. Жақынырақ мекенжайды не басқа аспазды таңдаңыз.",
++  "l_Cook_location_unknown": "«{name}» аспазы орналасқан жерін көрсетпеген, сондықтан қазір одан жеткізумен тапсырыс беру мүмкін емес."
++}
+diff --git a/assets/i18n/extra_ru.json b/assets/i18n/extra_ru.json
+index 11a8857..1522741 100644
+--- a/assets/i18n/extra_ru.json
++++ b/assets/i18n/extra_ru.json
+@@ -127,5 +127,6 @@
+   "l_Enable_location": "Включить геолокацию",
+   "l_No_cooks_nearby": "Рядом пока нет поваров",
+   "l_No_cooks_nearby_hint": "В радиусе {km} км от вас поваров нет. Загляните позже.",
+-  "l_Cook_too_far": "Повар «{name}» дальше {km} км от адреса доставки, поэтому заказать у него на этот адрес нельзя. Выберите адрес поближе или другого повара."
+-}
+\ No newline at end of file
++  "l_Cook_too_far": "Повар «{name}» дальше {km} км от адреса доставки, поэтому заказать у него на этот адрес нельзя. Выберите адрес поближе или другого повара.",
++  "l_Cook_location_unknown": "Повар «{name}» не указал своё местоположение, поэтому заказать у него с доставкой сейчас нельзя."
++}
+diff --git a/lib/features/checkout/presentation/checkout_screen.dart b/lib/features/checkout/presentation/checkout_screen.dart
+index 8a25dee..563c144 100644
+--- a/lib/features/checkout/presentation/checkout_screen.dart
++++ b/lib/features/checkout/presentation/checkout_screen.dart
+@@ -16,6 +16,7 @@ import '../../auth/presentation/validators.dart';
+ import '../../basket/data/basket.dart';
+ import '../../basket/data/cook_open_status.dart';
+ import '../../basket/presentation/cook_closed_notice.dart';
++import '../../geo/data/delivery_zone.dart';
+ import '../../geo/data/geo.dart';
+ import '../../orders/data/orders.dart';
+ import 'address_map_picker.dart';
+@@ -170,6 +171,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
+     courierComment: _comment.text,
+     contactPhone: normalizePhone(_phone.text),
+     saveAddress: _saveAddress,
++    latitude: _address!.lat,
++    longitude: _address!.lng,
+   );
+ 
+   Future<void> _requote() async {
+@@ -248,7 +251,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
+           context,
+           closedName != null
+               ? context.t('l_Cook_not_accepting', {'name': closedName})
+-              : (e.isNetwork ? 'l_Network_error' : e.message),
++              : (_deliveryZoneError(context, e) ??
++                    (e.isNetwork ? 'l_Network_error' : e.message)),
+           error: true,
+         );
+       }
+@@ -500,6 +504,27 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
+   }
+ }
+ 
++/// The server's delivery-zone refusals (stable code at the start of the
++/// message, see tap-tamak docs/delivery-zone.md) as the app's own notices.
++String? _deliveryZoneError(BuildContext context, ApiException e) {
++  final m = e.message;
++  final name = RegExp(r'"(.+)"').firstMatch(m)?.group(1) ?? '';
++  final km = maxCookDistanceKm.toStringAsFixed(0);
++  if (m.startsWith('DELIVERY_OUTSIDE_ZONE')) {
++    return 'l_Address_outside_delivery_zone';
++  }
++  if (m.startsWith('COOK_TOO_FAR')) {
++    return context.t('l_Cook_too_far', {'name': name, 'km': km});
++  }
++  if (m.startsWith('COOK_LOCATION_UNKNOWN')) {
++    return context.t('l_Cook_location_unknown', {'name': name});
++  }
++  if (m.startsWith('DELIVERY_COORDS_REQUIRED')) {
++    return 'l_Enter_delivery_address';
++  }
++  return null;
++}
++
+ class _Section extends StatelessWidget {
+   const _Section({required this.title, required this.child});
+   final String title;
+diff --git a/lib/features/orders/data/orders.dart b/lib/features/orders/data/orders.dart
+index be21c49..d40a40e 100644
+--- a/lib/features/orders/data/orders.dart
++++ b/lib/features/orders/data/orders.dart
+@@ -220,6 +220,8 @@ class CheckoutPayload {
+     this.apartment,
+     this.courierComment,
+     this.saveAddress = false,
++    this.latitude,
++    this.longitude,
+   });
+ 
+   final String addressLine;
+@@ -232,6 +234,11 @@ class CheckoutPayload {
+   final String? courierComment;
+   final bool saveAddress;
+ 
++  /// Delivery point; the server checks the delivery districts and the
++  /// distance to each cook with it. Only send to a server that accepts it.
++  final double? latitude;
++  final double? longitude;
++
+   Map<String, dynamic> toJson() {
+     String? clean(String? s) =>
+         (s == null || s.trim().isEmpty) ? null : s.trim();
+@@ -247,6 +254,10 @@ class CheckoutPayload {
+         'courierComment': clean(courierComment),
+       'saveAddress': saveAddress,
+       'discountAmount': 0,
++      if (latitude != null && longitude != null) ...{
++        'deliveryLatitude': latitude,
++        'deliveryLongitude': longitude,
++      },
+     };
+   }
+ }

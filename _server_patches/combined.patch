@@ -1,0 +1,1119 @@
+diff --git a/docs/delivery-zone.md b/docs/delivery-zone.md
+new file mode 100644
+index 0000000..0bb0e4f
+--- /dev/null
++++ b/docs/delivery-zone.md
+@@ -0,0 +1,39 @@
++# Delivery zone
++
++Checkout (`POST /orders/prepare`, `POST /orders`, multipart checkout) enforces two rules,
++defined in `src/modules/order/delivery-zone.util.ts`:
++
++1. The delivery point must lie in one of `DELIVERY_DISTRICTS` (Auezov, Bostandyk).
++   Boundaries: `src/modules/order/delivery-districts.data.ts`, generated from the mobile
++   app's `lib/features/geo/data/delivery_districts_data.dart` (OpenStreetMap relations
++   3072808 and 3390291) so app and server agree.
++2. Every cook in the cart must be within `MAX_COOK_DISTANCE_KM` (2 km, haversine) of the
++   delivery point. A cook without coordinates is rejected when a delivery point is known.
++
++The client sends the point as `deliveryLatitude` / `deliveryLongitude` (both or neither).
++It is stored on `Order` (nullable columns, migration `20261209120000_order_delivery_coordinates`).
++
++## Errors
++
++400 with a stable code at the start of `message`:
++
++| Code | When |
++| --- | --- |
++| `DELIVERY_COORDS_REQUIRED` | no coordinates and `REQUIRE_DELIVERY_COORDS=true` |
++| `DELIVERY_OUTSIDE_ZONE` | point outside the delivery districts |
++| `COOK_TOO_FAR` | a cook is farther than 2 km from the point |
++| `COOK_LOCATION_UNKNOWN` | a cook has no coordinates |
++
++## Environment
++
++`REQUIRE_DELIVERY_COORDS` (default `false`). Coordinates that are sent are always checked.
++While `false`, checkouts without coordinates (web app, older mobile builds) still go through
++unchecked. Set it to `true` once every client sends coordinates.
++
++## Rollout
++
++1. Deploy the server with `REQUIRE_DELIVERY_COORDS` unset (nothing changes for clients that
++   send no coordinates; the migration runs on startup).
++2. Release app builds that send `deliveryLatitude` / `deliveryLongitude` (the server
++   rejects unknown fields, so apps must not send them before step 1).
++3. When old builds and the web app are updated or retired, set `REQUIRE_DELIVERY_COORDS=true`.
+diff --git a/prisma/migrations/20261209120000_order_delivery_coordinates/migration.sql b/prisma/migrations/20261209120000_order_delivery_coordinates/migration.sql
+new file mode 100644
+index 0000000..e1d7073
+--- /dev/null
++++ b/prisma/migrations/20261209120000_order_delivery_coordinates/migration.sql
+@@ -0,0 +1,3 @@
++-- Additive and nullable: existing orders keep NULL, older clients keep working.
++ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "deliveryLatitude" DOUBLE PRECISION;
++ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "deliveryLongitude" DOUBLE PRECISION;
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index 681f62a..a6a87a7 100644
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -237,6 +237,9 @@ model Order {
+   deliveryFee    Int            @default(0)
+   /// Snapshot: city, street, house (single line as entered at checkout)
+   deliveryAddress String
++  /// Delivery point (WGS84) sent by the app at checkout; null on legacy/web orders
++  deliveryLatitude  Float?
++  deliveryLongitude Float?
+   discountAmount Int            @default(0)
+   entrance       String?
+   intercom       String?
+diff --git a/src/modules/order/delivery-districts.data.ts b/src/modules/order/delivery-districts.data.ts
+new file mode 100644
+index 0000000..06fdd60
+--- /dev/null
++++ b/src/modules/order/delivery-districts.data.ts
+@@ -0,0 +1,402 @@
++// GENERATED from tap-tamak-mobile lib/features/geo/data/delivery_districts_data.dart
++// (OpenStreetMap administrative boundaries, ODbL; simplified to ~10 m on 2026-12-09:
++// Auezov district = relation 3072808, Bostandyk district = relation 3390291).
++// The app and the server must use the same points. Regenerate, do not edit by hand.
++// Points are [latitude, longitude].
++
++export type LatLngTuple = readonly [number, number];
++
++export const AUEZOV_BOUNDARY: readonly LatLngTuple[] = [
++  [43.2380975, 76.8094232],
++  [43.2367918, 76.8106187],
++  [43.235, 76.811367],
++  [43.2339557, 76.8120238],
++  [43.2333113, 76.8127159],
++  [43.2310698, 76.8138899],
++  [43.2306127, 76.8143299],
++  [43.2299348, 76.8144793],
++  [43.2278123, 76.8170587],
++  [43.2263418, 76.8198346],
++  [43.22516, 76.8215117],
++  [43.2215225, 76.8239287],
++  [43.2193164, 76.8251458],
++  [43.2175679, 76.8264253],
++  [43.2152975, 76.827432],
++  [43.2143183, 76.8280722],
++  [43.2131734, 76.8294256],
++  [43.2124477, 76.8307269],
++  [43.2113408, 76.8314527],
++  [43.2104891, 76.8322847],
++  [43.2099666, 76.8329195],
++  [43.2096086, 76.8336738],
++  [43.2082719, 76.8341134],
++  [43.2079665, 76.834457],
++  [43.2063072, 76.8348089],
++  [43.2056267, 76.8347519],
++  [43.2036178, 76.8360343],
++  [43.2014602, 76.8368416],
++  [43.1992795, 76.8382139],
++  [43.1981788, 76.8393381],
++  [43.1975745, 76.8402491],
++  [43.1973349, 76.8409195],
++  [43.2003745, 76.8449392],
++  [43.1979129, 76.8460474],
++  [43.1967382, 76.8467593],
++  [43.1970392, 76.8476527],
++  [43.1972709, 76.8495995],
++  [43.1975999, 76.8508348],
++  [43.1963874, 76.8510514],
++  [43.1954936, 76.8510098],
++  [43.1947251, 76.8503729],
++  [43.1945112, 76.8503969],
++  [43.1945325, 76.8506824],
++  [43.192738, 76.8508255],
++  [43.1926149, 76.8509524],
++  [43.194045, 76.8533992],
++  [43.1942587, 76.8541035],
++  [43.1946486, 76.856455],
++  [43.1949991, 76.8624538],
++  [43.1953313, 76.8641587],
++  [43.197338, 76.8707856],
++  [43.1975671, 76.8710145],
++  [43.1977196, 76.8709727],
++  [43.1988255, 76.8698173],
++  [43.2004632, 76.8684855],
++  [43.2011312, 76.8682821],
++  [43.2040928, 76.8667699],
++  [43.2074001, 76.8841185],
++  [43.2112494, 76.8827524],
++  [43.2117306, 76.8848151],
++  [43.2164552, 76.8850751],
++  [43.220193, 76.8839],
++  [43.2219315, 76.8822169],
++  [43.2231611, 76.8813953],
++  [43.2242972, 76.8810712],
++  [43.2282166, 76.8780647],
++  [43.2296949, 76.8747956],
++  [43.2338443, 76.8699964],
++  [43.2371483, 76.8698967],
++  [43.2380445, 76.8696647],
++  [43.2388054, 76.8683741],
++  [43.2392778, 76.868119],
++  [43.239494, 76.8677951],
++  [43.2400987, 76.8684332],
++  [43.2407424, 76.8684788],
++  [43.2414865, 76.8681484],
++  [43.2426677, 76.868161],
++  [43.2431257, 76.8677996],
++  [43.2433961, 76.8677988],
++  [43.2443004, 76.8666049],
++  [43.244259, 76.8661333],
++  [43.2444653, 76.8659237],
++  [43.2449343, 76.8658347],
++  [43.2470276, 76.864517],
++  [43.2493322, 76.8637098],
++  [43.2562754, 76.8652062],
++  [43.2566811, 76.8650951],
++  [43.256095, 76.8639311],
++  [43.2530412, 76.8594905],
++  [43.2521616, 76.8578359],
++  [43.2508464, 76.8530128],
++  [43.2508017, 76.8518957],
++  [43.2491661, 76.8455847],
++  [43.24718, 76.8412284],
++  [43.2457469, 76.8373618],
++  [43.243521, 76.8289917],
++  [43.2399238, 76.8139497],
++  [43.2380975, 76.8094232],
++];
++
++export const BOSTANDYK_BOUNDARY: readonly LatLngTuple[] = [
++  [43.1945059, 76.8636415],
++  [43.1941605, 76.8636528],
++  [43.1859093, 76.8667643],
++  [43.1770162, 76.8725637],
++  [43.1766445, 76.872392],
++  [43.1764288, 76.8719387],
++  [43.1766214, 76.8671753],
++  [43.1761947, 76.8661575],
++  [43.173035, 76.8697619],
++  [43.1717362, 76.8715268],
++  [43.1705937, 76.8733963],
++  [43.1690401, 76.87544],
++  [43.1673851, 76.8784253],
++  [43.1665199, 76.8796317],
++  [43.1659205, 76.8789378],
++  [43.1645866, 76.8798244],
++  [43.161306, 76.8834375],
++  [43.1602949, 76.884025],
++  [43.1597972, 76.8832731],
++  [43.1593011, 76.8832583],
++  [43.1587095, 76.8823087],
++  [43.1577443, 76.8819687],
++  [43.1573994, 76.8822938],
++  [43.1572513, 76.8834253],
++  [43.1561658, 76.8842629],
++  [43.1564, 76.8843457],
++  [43.1559835, 76.8854438],
++  [43.1539844, 76.8881267],
++  [43.153499, 76.8883915],
++  [43.1510549, 76.8914693],
++  [43.1505404, 76.8917442],
++  [43.1494825, 76.8927789],
++  [43.1467118, 76.8932255],
++  [43.1469221, 76.8943907],
++  [43.1473395, 76.8954477],
++  [43.146819, 76.896033],
++  [43.1458722, 76.8966407],
++  [43.1441876, 76.8982981],
++  [43.1434982, 76.8987315],
++  [43.1425016, 76.8999753],
++  [43.1411856, 76.9007301],
++  [43.1384451, 76.9018229],
++  [43.1363844, 76.8989827],
++  [43.1329313, 76.8975752],
++  [43.133434, 76.8986955],
++  [43.1335307, 76.9004659],
++  [43.1339251, 76.9010512],
++  [43.1330814, 76.9023205],
++  [43.1330216, 76.9030754],
++  [43.1288093, 76.9047757],
++  [43.1286259, 76.9023757],
++  [43.1260948, 76.8951548],
++  [43.1213913, 76.894748],
++  [43.1193749, 76.896594],
++  [43.1136098, 76.8988626],
++  [43.1084581, 76.8994205],
++  [43.1020953, 76.8988521],
++  [43.0942597, 76.8998726],
++  [43.0867241, 76.900372],
++  [43.0839472, 76.9006974],
++  [43.082228, 76.902194],
++  [43.0801478, 76.9053525],
++  [43.0797805, 76.9090024],
++  [43.0811791, 76.915694],
++  [43.0825972, 76.9202599],
++  [43.0851442, 76.9307989],
++  [43.0850356, 76.9370259],
++  [43.0842715, 76.9455012],
++  [43.0820632, 76.9566014],
++  [43.0778112, 76.9623529],
++  [43.0736767, 76.9665803],
++  [43.0692645, 76.9676087],
++  [43.0650833, 76.966699],
++  [43.0604595, 76.9636389],
++  [43.0592343, 76.963719],
++  [43.0573497, 76.9620751],
++  [43.0540309, 76.9577923],
++  [43.0530159, 76.9571707],
++  [43.0499943, 76.950575],
++  [43.04803, 76.9472385],
++  [43.0488393, 76.9432037],
++  [43.0468023, 76.94227],
++  [43.0462531, 76.9394871],
++  [43.0443288, 76.9367805],
++  [43.0409043, 76.9368855],
++  [43.0395974, 76.9389229],
++  [43.0387006, 76.9415377],
++  [43.0337707, 76.9434791],
++  [43.0337942, 76.9448202],
++  [43.0395352, 76.9496133],
++  [43.0434188, 76.9578678],
++  [43.0468516, 76.963503],
++  [43.0496182, 76.966515],
++  [43.0445928, 76.9798923],
++  [43.0440355, 76.9830304],
++  [43.0435817, 76.9842245],
++  [43.0433658, 76.9854746],
++  [43.0432991, 76.9862149],
++  [43.0436089, 76.9877484],
++  [43.0444337, 76.9888848],
++  [43.0445681, 76.9894217],
++  [43.0444645, 76.9904268],
++  [43.0447809, 76.9919709],
++  [43.0455871, 76.9931102],
++  [43.0484653, 76.9942154],
++  [43.0494352, 76.994845],
++  [43.0510459, 76.9948559],
++  [43.0518263, 76.9942787],
++  [43.0522835, 76.9935319],
++  [43.0533243, 76.9909436],
++  [43.0537569, 76.9910426],
++  [43.0547453, 76.9916815],
++  [43.0561276, 76.9918375],
++  [43.0568074, 76.9916721],
++  [43.0573971, 76.9911311],
++  [43.0589115, 76.9890758],
++  [43.0591696, 76.988057],
++  [43.0587222, 76.9867942],
++  [43.0607206, 76.9867339],
++  [43.0627524, 76.9874515],
++  [43.0640667, 76.9887959],
++  [43.0660898, 76.9914058],
++  [43.0684683, 76.9917592],
++  [43.071437, 76.9918224],
++  [43.0750417, 76.9894677],
++  [43.0774681, 76.9840413],
++  [43.0792786, 76.9824592],
++  [43.0830148, 76.9799495],
++  [43.0854188, 76.9755465],
++  [43.0859444, 76.9728568],
++  [43.0875512, 76.9702082],
++  [43.0878468, 76.9687077],
++  [43.0875906, 76.9675549],
++  [43.0877983, 76.9666825],
++  [43.0890371, 76.9650234],
++  [43.089858, 76.9632132],
++  [43.0948298, 76.9583242],
++  [43.0952368, 76.9558583],
++  [43.1027114, 76.9471922],
++  [43.1043819, 76.9448637],
++  [43.1037527, 76.9381511],
++  [43.1031634, 76.9368728],
++  [43.1034834, 76.9328074],
++  [43.1028278, 76.931365],
++  [43.1027518, 76.9304503],
++  [43.1030399, 76.9296607],
++  [43.1033048, 76.9276451],
++  [43.1036624, 76.9277798],
++  [43.1054005, 76.9272258],
++  [43.1060151, 76.9274456],
++  [43.1064693, 76.9270247],
++  [43.1057233, 76.9257481],
++  [43.1059873, 76.9253225],
++  [43.1064228, 76.9236995],
++  [43.1063809, 76.9233542],
++  [43.1073162, 76.921916],
++  [43.1081683, 76.9213567],
++  [43.1088381, 76.9201539],
++  [43.1097362, 76.919669],
++  [43.1106556, 76.918876],
++  [43.1112558, 76.9197352],
++  [43.1115298, 76.919456],
++  [43.112099, 76.9194686],
++  [43.1135019, 76.91888],
++  [43.1151836, 76.9177392],
++  [43.1162758, 76.9176674],
++  [43.1166114, 76.9238608],
++  [43.1150894, 76.9310641],
++  [43.1153779, 76.9311826],
++  [43.116962, 76.9240168],
++  [43.1165059, 76.9171817],
++  [43.1183326, 76.9156567],
++  [43.1191814, 76.9147596],
++  [43.1191148, 76.9144532],
++  [43.1238517, 76.9114244],
++  [43.1257937, 76.9112658],
++  [43.1257751, 76.9115242],
++  [43.124561, 76.9127498],
++  [43.1242875, 76.9127943],
++  [43.1242956, 76.9130532],
++  [43.122215, 76.9164233],
++  [43.1274599, 76.9473085],
++  [43.1276682, 76.9596239],
++  [43.1381597, 76.9533349],
++  [43.1402587, 76.9530069],
++  [43.1444509, 76.9503785],
++  [43.1578759, 76.9665676],
++  [43.1571463, 76.9669627],
++  [43.156374, 76.9671673],
++  [43.1559459, 76.96712],
++  [43.155636, 76.9673534],
++  [43.1554663, 76.9679496],
++  [43.1582913, 76.9679572],
++  [43.1590558, 76.9686729],
++  [43.1595687, 76.9680906],
++  [43.1617617, 76.9673129],
++  [43.1624157, 76.9667075],
++  [43.1626459, 76.9666648],
++  [43.1630435, 76.967113],
++  [43.163454, 76.9670418],
++  [43.1646086, 76.9662738],
++  [43.1655394, 76.9661611],
++  [43.1670646, 76.965403],
++  [43.167797, 76.9655541],
++  [43.168801, 76.9653058],
++  [43.1707899, 76.9634581],
++  [43.1710131, 76.9641867],
++  [43.1719984, 76.9636459],
++  [43.1745049, 76.963561],
++  [43.1753144, 76.9624268],
++  [43.1761063, 76.9595545],
++  [43.1768808, 76.958367],
++  [43.1772196, 76.959499],
++  [43.1792356, 76.9585318],
++  [43.1809938, 76.9601572],
++  [43.1821168, 76.9575669],
++  [43.1820112, 76.9568517],
++  [43.1822607, 76.956164],
++  [43.182721, 76.9555246],
++  [43.1840241, 76.9547758],
++  [43.183735, 76.9542875],
++  [43.1859156, 76.9530388],
++  [43.1863936, 76.9530219],
++  [43.1872236, 76.9527],
++  [43.1874145, 76.9522376],
++  [43.188127, 76.9517993],
++  [43.1882996, 76.9513222],
++  [43.1889795, 76.9505788],
++  [43.1906616, 76.949998],
++  [43.1917157, 76.9484673],
++  [43.191972, 76.9476314],
++  [43.1923689, 76.947158],
++  [43.1931224, 76.9466961],
++  [43.1943806, 76.9455009],
++  [43.1946214, 76.944927],
++  [43.1954329, 76.944125],
++  [43.1964885, 76.9436838],
++  [43.1973912, 76.9430624],
++  [43.1978281, 76.9416002],
++  [43.1994482, 76.9399587],
++  [43.1999634, 76.9390583],
++  [43.2002831, 76.9379114],
++  [43.2012448, 76.9357526],
++  [43.2014633, 76.934111],
++  [43.2018492, 76.9341361],
++  [43.2023318, 76.9333398],
++  [43.2044643, 76.9325909],
++  [43.2042675, 76.9317139],
++  [43.2073295, 76.9310438],
++  [43.2074408, 76.9319789],
++  [43.2080986, 76.9328972],
++  [43.2067798, 76.936543],
++  [43.2059034, 76.9407642],
++  [43.2061083, 76.9409893],
++  [43.2064537, 76.9411164],
++  [43.2086504, 76.9388179],
++  [43.2100623, 76.9359272],
++  [43.2102236, 76.9347801],
++  [43.2134155, 76.9369475],
++  [43.2152042, 76.9295034],
++  [43.2154305, 76.9265194],
++  [43.2150076, 76.9252663],
++  [43.2155994, 76.9247587],
++  [43.217963, 76.9285968],
++  [43.2276436, 76.94333],
++  [43.2279342, 76.9443913],
++  [43.228069, 76.9502443],
++  [43.2424111, 76.9483395],
++  [43.2378812, 76.8828674],
++  [43.2376101, 76.8808285],
++  [43.2369221, 76.8779796],
++  [43.2361349, 76.8758239],
++  [43.2350978, 76.8737759],
++  [43.2331502, 76.8708538],
++  [43.2296083, 76.8749207],
++  [43.2282166, 76.8780647],
++  [43.2242972, 76.8810712],
++  [43.2231611, 76.8813953],
++  [43.2219315, 76.8822169],
++  [43.220193, 76.8839],
++  [43.2164552, 76.8850751],
++  [43.2117306, 76.8848151],
++  [43.2112494, 76.8827524],
++  [43.2074001, 76.8841185],
++  [43.2040928, 76.8667699],
++  [43.2011312, 76.8682821],
++  [43.2004632, 76.8684855],
++  [43.1975671, 76.8710145],
++  [43.197338, 76.8707856],
++  [43.1953313, 76.8641587],
++  [43.1945059, 76.8636415],
++];
+diff --git a/src/modules/order/delivery-zone.util.spec.ts b/src/modules/order/delivery-zone.util.spec.ts
+new file mode 100644
+index 0000000..4d2b2c2
+--- /dev/null
++++ b/src/modules/order/delivery-zone.util.spec.ts
+@@ -0,0 +1,97 @@
++import { BadRequestException } from '@nestjs/common';
++import {
++  assertCookWithinReach,
++  deliveryDistrictAt,
++  distanceKm,
++  MAX_COOK_DISTANCE_KM,
++  requireDeliveryCoords,
++  resolveDeliveryPoint,
++} from './delivery-zone.util';
++
++// Checked against the live /geo/reverse district names on 2026-12-09.
++const TIMIRYAZEV_42 = { lat: 43.218, lng: 76.905 }; // Bostandyk
++const MKR_4 = { lat: 43.228, lng: 76.853 }; // Auezov
++const KABLUKOVA_270 = { lat: 43.2, lng: 76.89 }; // Bostandyk (geocoder gives no district)
++const KARASAI_BATYR_82 = { lat: 43.25, lng: 76.93 }; // Almaly
++const LUGANSKOGO_5 = { lat: 43.24, lng: 76.96 }; // Medeu
++
++describe('delivery-zone.util', () => {
++  it('finds the delivery district by boundary', () => {
++    expect(deliveryDistrictAt(TIMIRYAZEV_42)).toBe('bostandyk');
++    expect(deliveryDistrictAt(KABLUKOVA_270)).toBe('bostandyk');
++    expect(deliveryDistrictAt(MKR_4)).toBe('auezov');
++    expect(deliveryDistrictAt(KARASAI_BATYR_82)).toBeNull();
++    expect(deliveryDistrictAt(LUGANSKOGO_5)).toBeNull();
++  });
++
++  it('computes haversine distance', () => {
++    expect(distanceKm(TIMIRYAZEV_42, TIMIRYAZEV_42)).toBe(0);
++    // 0.01° of latitude is ~1.11 km everywhere.
++    expect(distanceKm({ lat: 43.2, lng: 76.9 }, { lat: 43.21, lng: 76.9 })).toBeCloseTo(1.112, 2);
++  });
++
++  it('reads REQUIRE_DELIVERY_COORDS, off by default', () => {
++    expect(requireDeliveryCoords({})).toBe(false);
++    expect(requireDeliveryCoords({ REQUIRE_DELIVERY_COORDS: 'false' })).toBe(false);
++    expect(requireDeliveryCoords({ REQUIRE_DELIVERY_COORDS: 'true' })).toBe(true);
++  });
++
++  describe('resolveDeliveryPoint', () => {
++    it('lets legacy clients through without coordinates while not required', () => {
++      expect(resolveDeliveryPoint({}, false)).toBeNull();
++    });
++
++    it('rejects missing coordinates once required', () => {
++      expect(() => resolveDeliveryPoint({}, true)).toThrow(/^DELIVERY_COORDS_REQUIRED:/);
++    });
++
++    it('accepts a point inside a delivery district', () => {
++      expect(
++        resolveDeliveryPoint(
++          { deliveryLatitude: MKR_4.lat, deliveryLongitude: MKR_4.lng },
++          false,
++        ),
++      ).toEqual(MKR_4);
++    });
++
++    it('rejects a point outside the districts even when not required', () => {
++      expect(() =>
++        resolveDeliveryPoint(
++          { deliveryLatitude: KARASAI_BATYR_82.lat, deliveryLongitude: KARASAI_BATYR_82.lng },
++          false,
++        ),
++      ).toThrow(/^DELIVERY_OUTSIDE_ZONE:/);
++    });
++  });
++
++  describe('assertCookWithinReach', () => {
++    const cook = (lat: number | null, lng: number | null) => ({
++      businessName: 'Aliya',
++      latitude: lat,
++      longitude: lng,
++    });
++
++    it('skips the check without a delivery point', () => {
++      expect(() => assertCookWithinReach(cook(null, null), null)).not.toThrow();
++    });
++
++    it(`accepts a cook within ${MAX_COOK_DISTANCE_KM} km`, () => {
++      expect(() => assertCookWithinReach(cook(43.22, 76.91), TIMIRYAZEV_42)).not.toThrow();
++    });
++
++    it(`rejects a cook farther than ${MAX_COOK_DISTANCE_KM} km`, () => {
++      expect(() =>
++        assertCookWithinReach(cook(KARASAI_BATYR_82.lat, KARASAI_BATYR_82.lng), TIMIRYAZEV_42),
++      ).toThrow(/^COOK_TOO_FAR: Cook "Aliya"/);
++    });
++
++    it('rejects a cook without a location', () => {
++      expect(() => assertCookWithinReach(cook(null, 76.9), TIMIRYAZEV_42)).toThrow(
++        BadRequestException,
++      );
++      expect(() => assertCookWithinReach(cook(null, 76.9), TIMIRYAZEV_42)).toThrow(
++        /^COOK_LOCATION_UNKNOWN:/,
++      );
++    });
++  });
++});
+diff --git a/src/modules/order/delivery-zone.util.ts b/src/modules/order/delivery-zone.util.ts
+new file mode 100644
+index 0000000..3f4999b
+--- /dev/null
++++ b/src/modules/order/delivery-zone.util.ts
+@@ -0,0 +1,127 @@
++import { BadRequestException } from '@nestjs/common';
++import {
++  AUEZOV_BOUNDARY,
++  BOSTANDYK_BOUNDARY,
++  type LatLngTuple,
++} from './delivery-districts.data';
++
++/**
++ * Delivery rules, kept in one place (the mobile app has the same values in
++ * lib/features/geo/data/delivery_zone.dart):
++ * - the delivery address must lie in one of DELIVERY_DISTRICTS;
++ * - every cook in the order must be within MAX_COOK_DISTANCE_KM of it.
++ */
++export const MAX_COOK_DISTANCE_KM = 2;
++
++export const DELIVERY_DISTRICTS: ReadonlyArray<{
++  id: string;
++  name: string;
++  boundary: readonly LatLngTuple[];
++}> = [
++  { id: 'auezov', name: 'Auezov', boundary: AUEZOV_BOUNDARY },
++  { id: 'bostandyk', name: 'Bostandyk', boundary: BOSTANDYK_BOUNDARY },
++];
++
++/**
++ * Stable codes at the start of the 400 message (the global exception filter
++ * only forwards `message`), e.g. "DELIVERY_OUTSIDE_ZONE: ...".
++ */
++export const DeliveryZoneError = {
++  COORDS_REQUIRED: 'DELIVERY_COORDS_REQUIRED',
++  OUTSIDE_ZONE: 'DELIVERY_OUTSIDE_ZONE',
++  COOK_TOO_FAR: 'COOK_TOO_FAR',
++  COOK_LOCATION_UNKNOWN: 'COOK_LOCATION_UNKNOWN',
++} as const;
++
++export interface GeoPoint {
++  lat: number;
++  lng: number;
++}
++
++/** When true, checkout without delivery coordinates is rejected. */
++export function requireDeliveryCoords(env: NodeJS.ProcessEnv = process.env): boolean {
++  return env.REQUIRE_DELIVERY_COORDS === 'true';
++}
++
++/** Ray casting; the districts are small enough to treat lat/lng as planar. */
++export function isInsideRing(p: GeoPoint, ring: readonly LatLngTuple[]): boolean {
++  let inside = false;
++  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
++    const [aLat, aLng] = ring[i];
++    const [bLat, bLng] = ring[j];
++    if (
++      aLat > p.lat !== bLat > p.lat &&
++      p.lng < ((bLng - aLng) * (p.lat - aLat)) / (bLat - aLat) + aLng
++    ) {
++      inside = !inside;
++    }
++  }
++  return inside;
++}
++
++/** Id of the delivery district containing [p], or null outside all of them. */
++export function deliveryDistrictAt(p: GeoPoint): string | null {
++  return DELIVERY_DISTRICTS.find((d) => isInsideRing(p, d.boundary))?.id ?? null;
++}
++
++/** Great-circle distance (haversine), same formula as the app. */
++export function distanceKm(a: GeoPoint, b: GeoPoint): number {
++  const r = 6371;
++  const rad = (d: number) => (d * Math.PI) / 180;
++  const dLat = rad(b.lat - a.lat);
++  const dLng = rad(b.lng - a.lng);
++  const h =
++    Math.sin(dLat / 2) ** 2 +
++    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
++  return 2 * r * Math.asin(Math.sqrt(h));
++}
++
++/**
++ * The checked delivery point, or null when the client sent no coordinates and
++ * they are not required yet (older apps, web). Throws 400 when coordinates are
++ * required but missing, or when the point is outside the delivery districts.
++ */
++export function resolveDeliveryPoint(
++  dto: { deliveryLatitude?: number; deliveryLongitude?: number },
++  required: boolean = requireDeliveryCoords(),
++): GeoPoint | null {
++  const { deliveryLatitude: lat, deliveryLongitude: lng } = dto;
++  if (lat == null || lng == null) {
++    if (required) {
++      throw new BadRequestException(
++        `${DeliveryZoneError.COORDS_REQUIRED}: Delivery coordinates are required`,
++      );
++    }
++    return null;
++  }
++  const point = { lat, lng };
++  if (!deliveryDistrictAt(point)) {
++    throw new BadRequestException(
++      `${DeliveryZoneError.OUTSIDE_ZONE}: We deliver only in ${DELIVERY_DISTRICTS.map((d) => d.name).join(' and ')} districts`,
++    );
++  }
++  return point;
++}
++
++/**
++ * Throws 400 when the cook is farther than MAX_COOK_DISTANCE_KM from [point].
++ * A cook without coordinates cannot be shown to be close enough and is
++ * rejected too. No check when [point] is null (legacy client, flag off).
++ */
++export function assertCookWithinReach(
++  cook: { businessName: string; latitude: number | null; longitude: number | null },
++  point: GeoPoint | null,
++): void {
++  if (!point) return;
++  if (cook.latitude == null || cook.longitude == null) {
++    throw new BadRequestException(
++      `${DeliveryZoneError.COOK_LOCATION_UNKNOWN}: Cook "${cook.businessName}" has no location set`,
++    );
++  }
++  const km = distanceKm(point, { lat: cook.latitude, lng: cook.longitude });
++  if (km > MAX_COOK_DISTANCE_KM) {
++    throw new BadRequestException(
++      `${DeliveryZoneError.COOK_TOO_FAR}: Cook "${cook.businessName}" is farther than ${MAX_COOK_DISTANCE_KM} km from the delivery address`,
++    );
++  }
++}
+diff --git a/src/modules/order/dto/checkout-multipart-form.dto.ts b/src/modules/order/dto/checkout-multipart-form.dto.ts
+index fe1e384..4e09ee0 100644
+--- a/src/modules/order/dto/checkout-multipart-form.dto.ts
++++ b/src/modules/order/dto/checkout-multipart-form.dto.ts
+@@ -4,8 +4,10 @@ import {
+   IsBoolean,
+   IsInt,
+   IsNotEmpty,
++  IsNumber,
+   IsOptional,
+   IsString,
++  Max,
+   MaxLength,
+   Min,
+   ValidateIf,
+@@ -79,4 +81,26 @@ export class CheckoutMultipartFormDto {
+   @IsInt()
+   @Min(0)
+   discountAmount?: number;
++
++  @ApiPropertyOptional({
++    description: 'Delivery point latitude (WGS84). Send together with deliveryLongitude.',
++    example: 43.2225,
++  })
++  @ValidateIf((o: CheckoutMultipartFormDto) => o.deliveryLatitude != null || o.deliveryLongitude != null)
++  @Type(() => Number)
++  @IsNumber({ allowNaN: false, allowInfinity: false })
++  @Min(-90)
++  @Max(90)
++  deliveryLatitude?: number;
++
++  @ApiPropertyOptional({
++    description: 'Delivery point longitude (WGS84). Send together with deliveryLatitude.',
++    example: 76.8512,
++  })
++  @ValidateIf((o: CheckoutMultipartFormDto) => o.deliveryLatitude != null || o.deliveryLongitude != null)
++  @Type(() => Number)
++  @IsNumber({ allowNaN: false, allowInfinity: false })
++  @Min(-180)
++  @Max(180)
++  deliveryLongitude?: number;
+ }
+diff --git a/src/modules/order/dto/checkout-order.dto.ts b/src/modules/order/dto/checkout-order.dto.ts
+index a5026ad..ec89eaf 100644
+--- a/src/modules/order/dto/checkout-order.dto.ts
++++ b/src/modules/order/dto/checkout-order.dto.ts
+@@ -4,8 +4,10 @@ import {
+   IsBoolean,
+   IsInt,
+   IsNotEmpty,
++  IsNumber,
+   IsOptional,
+   IsString,
++  Max,
+   MaxLength,
+   Min,
+   ValidateIf,
+@@ -82,4 +84,26 @@ export class CheckoutOrderDto {
+   @IsInt()
+   @Min(0)
+   discountAmount?: number;
++
++  @ApiPropertyOptional({
++    description: 'Delivery point latitude (WGS84). Send together with deliveryLongitude.',
++    example: 43.2225,
++  })
++  @ValidateIf((o: CheckoutOrderDto) => o.deliveryLatitude != null || o.deliveryLongitude != null)
++  @Type(() => Number)
++  @IsNumber({ allowNaN: false, allowInfinity: false })
++  @Min(-90)
++  @Max(90)
++  deliveryLatitude?: number;
++
++  @ApiPropertyOptional({
++    description: 'Delivery point longitude (WGS84). Send together with deliveryLatitude.',
++    example: 76.8512,
++  })
++  @ValidateIf((o: CheckoutOrderDto) => o.deliveryLatitude != null || o.deliveryLongitude != null)
++  @Type(() => Number)
++  @IsNumber({ allowNaN: false, allowInfinity: false })
++  @Min(-180)
++  @Max(180)
++  deliveryLongitude?: number;
+ }
+diff --git a/src/modules/order/order.service.spec.ts b/src/modules/order/order.service.spec.ts
+index 5bf1cac..6d3c270 100644
+--- a/src/modules/order/order.service.spec.ts
++++ b/src/modules/order/order.service.spec.ts
+@@ -155,6 +155,90 @@ describe('OrderService', () => {
+     await expect(service.prepareFromCart('user-1', checkoutDto())).rejects.toThrow(BadRequestException);
+   });
+ 
++  describe('delivery zone', () => {
++    // Timiryazev 42, Bostandyk district; Karasai Batyr 82 is in Almaly district.
++    const inZone = { deliveryLatitude: 43.218, deliveryLongitude: 76.905 };
++    const outOfZone = { deliveryLatitude: 43.25, deliveryLongitude: 76.93 };
++
++    function serviceWithCook(location: { latitude: number | null; longitude: number | null }) {
++      const now = Date.now();
++      const prisma = {
++        cart: {
++          findUnique: jest.fn().mockResolvedValue({
++            id: 'cart-1',
++            items: [
++              {
++                dishId: 'dish-1',
++                quantity: 1,
++                dish: { id: 'dish-1', cookId: 'cook-1', isAvailable: true, price: 1000, name: 'Plov' },
++              },
++            ],
++          }),
++        },
++        cook: {
++          findUnique: jest.fn().mockResolvedValue({
++            id: 'cook-1',
++            businessName: 'Aliya',
++            rating: 5,
++            verificationStatus: VerificationStatus.APPROVED,
++            isAvailable: true,
++            workStartAt: new Date(now - 3600000),
++            workEndAt: new Date(now + 3600000),
++            ...location,
++            user: { firstName: 'A', lastName: 'B' },
++          }),
++        },
++        $transaction: jest.fn(),
++      };
++      return new OrderService(prisma as any, storageMock() as any);
++    }
++
++    afterEach(() => {
++      delete process.env.REQUIRE_DELIVERY_COORDS;
++    });
++
++    it('accepts an address in a delivery district with a cook within 2 km', async () => {
++      const service = serviceWithCook({ latitude: 43.22, longitude: 76.91 });
++      const result = await service.prepareFromCart('user-1', checkoutDto(inZone));
++      expect(result.itemsTotal).toBe(1000);
++    });
++
++    it('rejects an address outside the delivery districts', async () => {
++      const service = serviceWithCook({ latitude: 43.22, longitude: 76.91 });
++      await expect(service.prepareFromCart('user-1', checkoutDto(outOfZone))).rejects.toThrow(
++        /^DELIVERY_OUTSIDE_ZONE:/,
++      );
++    });
++
++    it('rejects a cook farther than 2 km from the address', async () => {
++      const service = serviceWithCook({ latitude: 43.25, longitude: 76.93 });
++      await expect(service.createFromCart('user-1', checkoutDto(inZone))).rejects.toThrow(
++        /^COOK_TOO_FAR:/,
++      );
++    });
++
++    it('rejects a cook without a location when the address is known', async () => {
++      const service = serviceWithCook({ latitude: null, longitude: null });
++      await expect(service.prepareFromCart('user-1', checkoutDto(inZone))).rejects.toThrow(
++        /^COOK_LOCATION_UNKNOWN:/,
++      );
++    });
++
++    it('keeps legacy clients without coordinates working while the flag is off', async () => {
++      const service = serviceWithCook({ latitude: null, longitude: null });
++      const result = await service.prepareFromCart('user-1', checkoutDto());
++      expect(result.itemsTotal).toBe(1000);
++    });
++
++    it('rejects checkout without coordinates when REQUIRE_DELIVERY_COORDS=true', async () => {
++      process.env.REQUIRE_DELIVERY_COORDS = 'true';
++      const service = serviceWithCook({ latitude: 43.22, longitude: 76.91 });
++      await expect(service.prepareFromCart('user-1', checkoutDto())).rejects.toThrow(
++        /^DELIVERY_COORDS_REQUIRED:/,
++      );
++    });
++  });
++
+   it('listForCook excludes pre-kitchen statuses', async () => {
+     const findMany = jest.fn().mockResolvedValue([]);
+     const count = jest.fn().mockResolvedValue(0);
+@@ -352,15 +436,17 @@ describe('OrderService', () => {
+     await expect(service.getOrderById('o1', 'u1', Role.COOK, 'cook-1')).rejects.toThrow(ForbiddenException);
+   });
+ 
+-  it('getOrderById allows cook for AWAITING_COOK_ACCEPTANCE', async () => {
++  it('getOrderById allows cook for AWAITING_COOK_ACCEPTANCE without customer details', async () => {
+     const order = {
+       id: 'o1',
+       userId: 'u1',
+       cookId: 'cook-1',
+       status: OrderStatus.AWAITING_COOK_ACCEPTANCE,
+       totalAmount: 5000,
++      deliveryAddress: 'Almaty, Abay 1',
++      contactPhone: '+77001234567',
+       items: [],
+-      user: {},
++      user: { firstName: 'Client', phone: '+77001234567' },
+       cook: {},
+     };
+     const prisma = {
+@@ -369,8 +455,9 @@ describe('OrderService', () => {
+       },
+     };
+     const service = new OrderService(prisma as any, storageMock() as any);
++    const { user: _user, userId: _userId, contactPhone: _phone, ...cookVisible } = order;
+     await expect(service.getOrderById('o1', 'u1', Role.COOK, 'cook-1')).resolves.toEqual({
+-      ...order,
++      ...cookVisible,
+       commissionPercent: 12,
+       commission: 600,
+       platformFee: 600,
+diff --git a/src/modules/order/order.service.ts b/src/modules/order/order.service.ts
+index 91d4348..8eb4ea0 100644
+--- a/src/modules/order/order.service.ts
++++ b/src/modules/order/order.service.ts
+@@ -15,6 +15,7 @@ import type { Express } from 'express';
+ import { PrismaService } from '../../core/database/prisma.service';
+ import { StorageService } from '../../core/storage/storage.service';
+ import { isCookActiveNow } from '../cook/cook-availability.util';
++import { assertCookWithinReach, resolveDeliveryPoint } from './delivery-zone.util';
+ import { CheckoutOrderDto } from './dto/checkout-order.dto';
+ import { CheckoutMultipartFormDto } from './dto/checkout-multipart-form.dto';
+ import { AdminPatchOrderDto } from './dto/admin-patch-order.dto';
+@@ -106,6 +107,33 @@ const adminOrderInclude = Prisma.validator<Prisma.OrderInclude>()({
+ 
+ type OrderWithAdminInclude = Prisma.OrderGetPayload<{ include: typeof adminOrderInclude }>;
+ 
++/** What a cook may see of an order: dishes and delivery address, never who the customer is. */
++const cookOrderInclude = Prisma.validator<Prisma.OrderInclude>()({
++  items: { include: { dish: true } },
++});
++
++/** Fields that identify or let the cook reach the customer, or expose their payment documents. */
++const CUSTOMER_PRIVATE_ORDER_FIELDS = [
++  'user',
++  'userId',
++  'contactPhone',
++  'checkoutPhotoPath',
++  'paymentReceiptPath',
++  'paymentReceiptUploadedAt',
++  'paymentId',
++] as const;
++
++type CookOrderView<T> = Omit<T, (typeof CUSTOMER_PRIVATE_ORDER_FIELDS)[number]>;
++
++/** Strip customer identity/contact data from an order before it is returned to a cook. */
++export function toCookOrderView<T extends object>(order: T): CookOrderView<T> {
++  const copy = { ...order } as Record<string, unknown>;
++  for (const key of CUSTOMER_PRIVATE_ORDER_FIELDS) {
++    delete copy[key];
++  }
++  return copy as CookOrderView<T>;
++}
++
+ @Injectable()
+ export class OrderService {
+   constructor(
+@@ -153,6 +181,8 @@ export class OrderService {
+       saveAddress: form.saveAddress ?? false,
+       savedAddressLabel: form.savedAddressLabel,
+       discountAmount: form.discountAmount ?? 0,
++      deliveryLatitude: form.deliveryLatitude,
++      deliveryLongitude: form.deliveryLongitude,
+     };
+   }
+ 
+@@ -252,6 +282,9 @@ export class OrderService {
+       throw new BadRequestException('Some dishes are not available');
+     }
+ 
++    // Delivery districts + cook distance (see delivery-zone.util.ts).
++    const deliveryPoint = resolveDeliveryPoint(dto);
++
+     const byCook = this.groupCartItemsByCook(cart);
+     const groups: CheckoutCookGroup[] = [];
+ 
+@@ -266,6 +299,8 @@ export class OrderService {
+           isAvailable: true,
+           workStartAt: true,
+           workEndAt: true,
++          latitude: true,
++          longitude: true,
+           user: { select: { firstName: true, lastName: true } },
+         },
+       });
+@@ -277,6 +312,7 @@ export class OrderService {
+           `Cook "${cook.businessName}" is not active at this time`,
+         );
+       }
++      assertCookWithinReach(cook, deliveryPoint);
+ 
+       groups.push({
+         cookId,
+@@ -370,6 +406,8 @@ export class OrderService {
+             deliveryFee: group.pricing.deliveryFee,
+             discountAmount: group.pricing.discountAmount,
+             deliveryAddress: checkout.addressLine.trim(),
++            deliveryLatitude: checkout.deliveryLatitude ?? null,
++            deliveryLongitude: checkout.deliveryLongitude ?? null,
+             entrance: checkout.entrance?.trim() || null,
+             intercom: checkout.intercom?.trim() || null,
+             floor: checkout.floor?.trim() || null,
+@@ -434,6 +472,8 @@ export class OrderService {
+             deliveryFee: group.pricing.deliveryFee,
+             discountAmount: group.pricing.discountAmount,
+             deliveryAddress: checkout.addressLine.trim(),
++            deliveryLatitude: checkout.deliveryLatitude ?? null,
++            deliveryLongitude: checkout.deliveryLongitude ?? null,
+             entrance: checkout.entrance?.trim() || null,
+             intercom: checkout.intercom?.trim() || null,
+             floor: checkout.floor?.trim() || null,
+@@ -473,7 +513,7 @@ export class OrderService {
+     orderId: string,
+     cookId: string,
+     preparationTimeMinutes: number,
+-  ): Promise<{ preparationTimeMinutes: number; order: OrderWithAdminInclude }> {
++  ) {
+     const order = await this.prisma.order.findUnique({
+       where: { id: orderId },
+     });
+@@ -510,12 +550,12 @@ export class OrderService {
+ 
+     const full = await this.prisma.order.findUniqueOrThrow({
+       where: { id: orderId },
+-      include: adminOrderInclude,
++      include: cookOrderInclude,
+     });
+-    return { preparationTimeMinutes, order: full };
++    return { preparationTimeMinutes, order: toCookOrderView(full) };
+   }
+ 
+-  async rejectCookOrder(orderId: string, cookId: string, reason: string): Promise<OrderWithAdminInclude> {
++  async rejectCookOrder(orderId: string, cookId: string, reason: string) {
+     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+     if (!order) {
+       throw new NotFoundException('Order not found');
+@@ -548,10 +588,11 @@ export class OrderService {
+       });
+     });
+ 
+-    return this.prisma.order.findUniqueOrThrow({
++    const rejected = await this.prisma.order.findUniqueOrThrow({
+       where: { id: orderId },
+-      include: adminOrderInclude,
++      include: cookOrderInclude,
+     });
++    return toCookOrderView(rejected);
+   }
+ 
+   async acceptDeliveredOrder(orderId: string, userId: string) {
+@@ -645,13 +686,13 @@ export class OrderService {
+         orderBy: { createdAt: 'desc' },
+         skip: (page - 1) * limit,
+         take: limit,
+-        include: { items: { include: { dish: true } }, user: true },
++        include: cookOrderInclude,
+       }),
+       this.prisma.order.count({ where }),
+     ]);
+ 
+     return {
+-      items: items.map(attachCommissionFields),
++      items: items.map((o) => toCookOrderView(attachCommissionFields(o))),
+       meta: {
+         total,
+         page,
+@@ -710,13 +751,13 @@ export class OrderService {
+         orderBy: { createdAt: 'desc' },
+         skip: (page - 1) * limit,
+         take: limit,
+-        include: { items: { include: { dish: true } }, user: true },
++        include: cookOrderInclude,
+       }),
+       this.prisma.order.count({ where }),
+     ]);
+ 
+     return {
+-      items: items.map(attachCommissionFields),
++      items: items.map((o) => toCookOrderView(attachCommissionFields(o))),
+       meta: {
+         total,
+         page,
+@@ -779,6 +820,7 @@ export class OrderService {
+       if (COOK_HIDDEN_STATUSES.includes(order.status)) {
+         throw new ForbiddenException();
+       }
++      return toCookOrderView(attachCommissionFields(order));
+     }
+ 
+     return attachCommissionFields(order);
+@@ -947,7 +989,7 @@ export class OrderService {
+       },
+     });
+ 
+-    return updated;
++    return toCookOrderView(updated);
+   }
+ 
+   async uploadPaymentReceipt(
+@@ -1055,7 +1097,7 @@ export class OrderService {
+       },
+     });
+ 
+-    return updated;
++    return role === Role.COOK ? toCookOrderView(updated) : updated;
+   }
+ 
+   async markOrderPaidByAdmin(orderId: string): Promise<OrderWithAdminInclude> {

@@ -1,0 +1,170 @@
+diff --git a/src/modules/order/order.service.spec.ts b/src/modules/order/order.service.spec.ts
+index 5bf1cac..04726bd 100644
+--- a/src/modules/order/order.service.spec.ts
++++ b/src/modules/order/order.service.spec.ts
+@@ -352,15 +352,17 @@ describe('OrderService', () => {
+     await expect(service.getOrderById('o1', 'u1', Role.COOK, 'cook-1')).rejects.toThrow(ForbiddenException);
+   });
+ 
+-  it('getOrderById allows cook for AWAITING_COOK_ACCEPTANCE', async () => {
++  it('getOrderById allows cook for AWAITING_COOK_ACCEPTANCE without customer details', async () => {
+     const order = {
+       id: 'o1',
+       userId: 'u1',
+       cookId: 'cook-1',
+       status: OrderStatus.AWAITING_COOK_ACCEPTANCE,
+       totalAmount: 5000,
++      deliveryAddress: 'Almaty, Abay 1',
++      contactPhone: '+77001234567',
+       items: [],
+-      user: {},
++      user: { firstName: 'Client', phone: '+77001234567' },
+       cook: {},
+     };
+     const prisma = {
+@@ -369,8 +371,9 @@ describe('OrderService', () => {
+       },
+     };
+     const service = new OrderService(prisma as any, storageMock() as any);
++    const { user: _user, userId: _userId, contactPhone: _phone, ...cookVisible } = order;
+     await expect(service.getOrderById('o1', 'u1', Role.COOK, 'cook-1')).resolves.toEqual({
+-      ...order,
++      ...cookVisible,
+       commissionPercent: 12,
+       commission: 600,
+       platformFee: 600,
+diff --git a/src/modules/order/order.service.ts b/src/modules/order/order.service.ts
+index 91d4348..34defcc 100644
+--- a/src/modules/order/order.service.ts
++++ b/src/modules/order/order.service.ts
+@@ -106,6 +106,33 @@ const adminOrderInclude = Prisma.validator<Prisma.OrderInclude>()({
+ 
+ type OrderWithAdminInclude = Prisma.OrderGetPayload<{ include: typeof adminOrderInclude }>;
+ 
++/** What a cook may see of an order: dishes and delivery address, never who the customer is. */
++const cookOrderInclude = Prisma.validator<Prisma.OrderInclude>()({
++  items: { include: { dish: true } },
++});
++
++/** Fields that identify or let the cook reach the customer, or expose their payment documents. */
++const CUSTOMER_PRIVATE_ORDER_FIELDS = [
++  'user',
++  'userId',
++  'contactPhone',
++  'checkoutPhotoPath',
++  'paymentReceiptPath',
++  'paymentReceiptUploadedAt',
++  'paymentId',
++] as const;
++
++type CookOrderView<T> = Omit<T, (typeof CUSTOMER_PRIVATE_ORDER_FIELDS)[number]>;
++
++/** Strip customer identity/contact data from an order before it is returned to a cook. */
++export function toCookOrderView<T extends object>(order: T): CookOrderView<T> {
++  const copy = { ...order } as Record<string, unknown>;
++  for (const key of CUSTOMER_PRIVATE_ORDER_FIELDS) {
++    delete copy[key];
++  }
++  return copy as CookOrderView<T>;
++}
++
+ @Injectable()
+ export class OrderService {
+   constructor(
+@@ -473,7 +500,7 @@ export class OrderService {
+     orderId: string,
+     cookId: string,
+     preparationTimeMinutes: number,
+-  ): Promise<{ preparationTimeMinutes: number; order: OrderWithAdminInclude }> {
++  ) {
+     const order = await this.prisma.order.findUnique({
+       where: { id: orderId },
+     });
+@@ -510,12 +537,12 @@ export class OrderService {
+ 
+     const full = await this.prisma.order.findUniqueOrThrow({
+       where: { id: orderId },
+-      include: adminOrderInclude,
++      include: cookOrderInclude,
+     });
+-    return { preparationTimeMinutes, order: full };
++    return { preparationTimeMinutes, order: toCookOrderView(full) };
+   }
+ 
+-  async rejectCookOrder(orderId: string, cookId: string, reason: string): Promise<OrderWithAdminInclude> {
++  async rejectCookOrder(orderId: string, cookId: string, reason: string) {
+     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+     if (!order) {
+       throw new NotFoundException('Order not found');
+@@ -548,10 +575,11 @@ export class OrderService {
+       });
+     });
+ 
+-    return this.prisma.order.findUniqueOrThrow({
++    const rejected = await this.prisma.order.findUniqueOrThrow({
+       where: { id: orderId },
+-      include: adminOrderInclude,
++      include: cookOrderInclude,
+     });
++    return toCookOrderView(rejected);
+   }
+ 
+   async acceptDeliveredOrder(orderId: string, userId: string) {
+@@ -645,13 +673,13 @@ export class OrderService {
+         orderBy: { createdAt: 'desc' },
+         skip: (page - 1) * limit,
+         take: limit,
+-        include: { items: { include: { dish: true } }, user: true },
++        include: cookOrderInclude,
+       }),
+       this.prisma.order.count({ where }),
+     ]);
+ 
+     return {
+-      items: items.map(attachCommissionFields),
++      items: items.map((o) => toCookOrderView(attachCommissionFields(o))),
+       meta: {
+         total,
+         page,
+@@ -710,13 +738,13 @@ export class OrderService {
+         orderBy: { createdAt: 'desc' },
+         skip: (page - 1) * limit,
+         take: limit,
+-        include: { items: { include: { dish: true } }, user: true },
++        include: cookOrderInclude,
+       }),
+       this.prisma.order.count({ where }),
+     ]);
+ 
+     return {
+-      items: items.map(attachCommissionFields),
++      items: items.map((o) => toCookOrderView(attachCommissionFields(o))),
+       meta: {
+         total,
+         page,
+@@ -779,6 +807,7 @@ export class OrderService {
+       if (COOK_HIDDEN_STATUSES.includes(order.status)) {
+         throw new ForbiddenException();
+       }
++      return toCookOrderView(attachCommissionFields(order));
+     }
+ 
+     return attachCommissionFields(order);
+@@ -947,7 +976,7 @@ export class OrderService {
+       },
+     });
+ 
+-    return updated;
++    return toCookOrderView(updated);
+   }
+ 
+   async uploadPaymentReceipt(
+@@ -1055,7 +1084,7 @@ export class OrderService {
+       },
+     });
+ 
+-    return updated;
++    return role === Role.COOK ? toCookOrderView(updated) : updated;
+   }
+ 
+   async markOrderPaidByAdmin(orderId: string): Promise<OrderWithAdminInclude> {
