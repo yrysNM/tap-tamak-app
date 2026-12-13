@@ -16,9 +16,16 @@ import '../moderation/data/moderation_repository.dart';
 
 /// Profile shared by customers and cooks. [extra] lets the cook profile add
 /// its own sections (photo, schedule) above the common settings.
+/// The cook profile hides the account card: its own card already shows
+/// the photo clients see.
 class ProfileScreen extends ConsumerWidget {
-  const ProfileScreen({super.key, this.extra = const []});
+  const ProfileScreen({
+    super.key,
+    this.extra = const [],
+    this.showAccountCard = true,
+  });
   final List<Widget> extra;
+  final bool showAccountCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,61 +36,62 @@ class ProfileScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          SurfaceCard(
-            child: Row(
-              children: [
-                ClipOval(
-                  child: SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: user?.avatarUrl != null
-                        ? NetImage(user!.avatarUrl, icon: Icons.person)
-                        : Container(
-                            color: AppColors.primary.withValues(alpha: 0.15),
-                            alignment: Alignment.center,
-                            child: Text(
-                              (user?.firstName.isNotEmpty ?? false)
-                                  ? user!.firstName[0].toUpperCase()
-                                  : '?',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primaryText,
+          if (showAccountCard)
+            SurfaceCard(
+              child: Row(
+                children: [
+                  ClipOval(
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: user?.avatarUrl != null
+                          ? NetImage(user!.avatarUrl, icon: Icons.person)
+                          : Container(
+                              color: AppColors.primary.withValues(alpha: 0.15),
+                              alignment: Alignment.center,
+                              child: Text(
+                                (user?.firstName.isNotEmpty ?? false)
+                                    ? user!.firstName[0].toUpperCase()
+                                    : '?',
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryText,
+                                ),
                               ),
                             ),
-                          ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user?.firstName ?? '',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (user?.phone != null)
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          user!.phone!,
-                          style: Theme.of(context).textTheme.bodySmall,
+                          user?.firstName ?? '',
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      Text(
-                        context.t(
-                          user?.isCook ?? false ? 'l_Cook' : 'l_Client',
+                        if (user?.phone != null)
+                          Text(
+                            user!.phone!,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        Text(
+                          context.t(
+                            user?.isCook ?? false ? 'l_Cook' : 'l_Client',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.primaryText,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.primaryText,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           ...extra,
           _Group(
             title: context.t('l_Profile_settings'),
