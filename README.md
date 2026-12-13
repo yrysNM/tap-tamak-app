@@ -17,7 +17,7 @@ Build-time settings (`lib/core/config/env.dart`), all passed with `--dart-define
 |---|---|
 | `API_BASE_URL` | `https://api.taptamak.duckdns.org/api/v1` |
 | `SUPPORT_PHONE` | `+77064080244` |
-| `KASPI_PAYMENT_NUMBER` | `+7 (706) 408-02-44` |
+| `KASPI_PAYMENT_NUMBER` | `+7 (777) 779-91-97` |
 | `LEGAL_TERMS_VERSION` / `LEGAL_PRIVACY_VERSION` | `2026-06-28` |
 
 When the backend moves to a new host, only `API_BASE_URL` changes. Planned production
