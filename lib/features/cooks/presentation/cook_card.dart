@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/common.dart';
 import '../../geo/data/geo.dart';
 import '../data/cook_models.dart';
+import 'nearby.dart';
 
 import 'package:latlong2/latlong.dart';
 
@@ -33,6 +34,7 @@ class CookCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(userLocationProvider).value;
     final distance = distanceLabel(context, cook, me);
+    final tooFar = cookTooFar(cook, me);
     final meta = [
       if (cook.countDishes > 0)
         context.t('l_Cook_dishes_count', {'count': cook.countDishes}),
@@ -66,6 +68,12 @@ class CookCard extends ConsumerWidget {
                           top: 8,
                           child: _AvailabilityChip(available: cook.isAvailable),
                         ),
+                        if (tooFar)
+                          const Positioned(
+                            left: 8,
+                            bottom: 8,
+                            child: TooFarChip(),
+                          ),
                       ],
                     ),
                   ),
@@ -153,4 +161,39 @@ class _AvailabilityChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Amber "Farther than 2 km" chip on a cook that cannot take the client's
+/// order: the menu can still be opened, but not ordered from.
+class TooFarChip extends StatelessWidget {
+  const TooFarChip({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: AppShadows.card,
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.warning_amber_rounded,
+          size: 14,
+          color: AppColors.warning,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          context.t('l_Cook_far_badge', {'km': maxCookDistanceLabel}),
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.heading,
+          ),
+        ),
+      ],
+    ),
+  );
 }

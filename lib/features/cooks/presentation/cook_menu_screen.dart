@@ -14,6 +14,8 @@ import '../../moderation/presentation/moderation_sheets.dart';
 import '../../moderation/data/moderation_repository.dart';
 import '../data/cook_models.dart';
 import '../data/cooks_repository.dart';
+import '../../geo/data/geo.dart';
+import 'nearby.dart';
 
 /// Today's menu of one cook. Quantity steppers write straight to the server
 /// basket, so what you see here always matches the basket.
@@ -28,8 +30,14 @@ class CookMenuScreen extends ConsumerStatefulWidget {
 class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
   final _busy = <String>{};
 
-  Future<void> _setQuantity(Dish dish, int qty) async {
+  Future<void> _setQuantity(Dish dish, int qty, {bool tooFar = false}) async {
     if (_busy.contains(dish.id)) return;
+    // A cook too far from the client takes no orders from them: dishes can
+    // only be taken out of the basket, not added.
+    if (tooFar &&
+        qty > (ref.read(basketProvider).value?.quantityOf(dish.id) ?? 0)) {
+      return;
+    }
     setState(() => _busy.add(dish.id));
     final repo = ref.read(basketRepositoryProvider);
     try {
@@ -52,6 +60,7 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
   @override
   Widget build(BuildContext context) {
     final menu = ref.watch(cookMenuProvider(widget.cookId));
+    final me = ref.watch(userLocationProvider).value;
     final basket = ref.watch(basketProvider).value ?? Basket.empty;
     final cookGroup = basket.groups
         .where((g) => g.cook.id == widget.cookId)
@@ -98,45 +107,65 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
       body: AsyncValueView(
         value: menu,
         onRetry: () => ref.invalidate(cookMenuProvider(widget.cookId)),
-        data: (m) => RefreshIndicator(
-          onRefresh: () => ref.refresh(cookMenuProvider(widget.cookId).future),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 120),
-            children: [
-              _CookHeader(cook: m.cook),
-              if (!m.cook.isAvailable)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: _Notice(
-                    icon: Icons.schedule_rounded,
-                    text: context.t('l_Cook_offline_notice'),
+        data: (m) {
+          final tooFar = cookTooFar(m.cook, me);
+          return RefreshIndicator(
+            onRefresh: () =>
+                ref.refresh(cookMenuProvider(widget.cookId).future),
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 120),
+              children: [
+                _CookHeader(cook: m.cook),
+                if (tooFar)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _Notice(
+                      icon: Icons.warning_amber_rounded,
+                      warning: true,
+                      text: context.t('l_Cook_far_notice', {
+                        'distance': distanceKm(
+                          me!,
+                          m.cook.point,
+                        ).toStringAsFixed(1).replaceAll('.', ','),
+                        'km': maxCookDistanceLabel,
+                      }),
+                    ),
                   ),
+                if (!m.cook.isAvailable)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _Notice(
+                      icon: Icons.schedule_rounded,
+                      text: context.t('l_Cook_offline_notice'),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: SectionHeader(context.t('l_Today')),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: SectionHeader(context.t('l_Today')),
-              ),
-              if (m.dishes.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 24),
-                  child: EmptyState(
-                    icon: Icons.no_food_outlined,
-                    title: context.t('l_No_dishes_today'),
-                    subtitle: context.t('l_Try_menu_later'),
-                  ),
-                )
-              else
-                for (final d in m.dishes)
-                  _DishTile(
-                    dish: d,
-                    quantity: basket.quantityOf(d.id),
-                    busy: _busy.contains(d.id),
-                    onChanged: (q) => _setQuantity(d, q),
-                    onTap: () => _showDish(context, d),
-                  ),
-            ],
-          ),
-        ),
+                if (m.dishes.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: EmptyState(
+                      icon: Icons.no_food_outlined,
+                      title: context.t('l_No_dishes_today'),
+                      subtitle: context.t('l_Try_menu_later'),
+                    ),
+                  )
+                else
+                  for (final d in m.dishes)
+                    _DishTile(
+                      dish: d,
+                      quantity: basket.quantityOf(d.id),
+                      busy: _busy.contains(d.id),
+                      tooFar: tooFar,
+                      onChanged: (q) => _setQuantity(d, q, tooFar: tooFar),
+                      onTap: () => _showDish(context, d),
+                    ),
+              ],
+            ),
+          );
+        },
       ),
       bottomNavigationBar: cookGroup == null
           ? null
@@ -426,21 +455,33 @@ class _HowToOrder extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text});
+  const _Notice({required this.icon, required this.text, this.warning = false});
   final IconData icon;
   final String text;
+
+  /// Amber, like the basket's "cook can't take the order" notice.
+  final bool warning;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: AppColors.primaryLight.withValues(alpha: 0.6),
+      color: warning
+          ? AppColors.warning.withValues(alpha: 0.10)
+          : AppColors.primaryLight.withValues(alpha: 0.6),
       borderRadius: BorderRadius.circular(18),
+      border: warning
+          ? Border.all(color: AppColors.warning.withValues(alpha: 0.35))
+          : null,
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: AppColors.primary),
+        Icon(
+          icon,
+          size: 20,
+          color: warning ? AppColors.warning : AppColors.primary,
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Text(text, style: const TextStyle(fontSize: 14, height: 1.35)),
@@ -478,11 +519,15 @@ class _DishTile extends StatelessWidget {
     required this.busy,
     required this.onChanged,
     required this.onTap,
+    this.tooFar = false,
   });
 
   final Dish dish;
   final int quantity;
   final bool busy;
+
+  /// The cook is too far from the client: nothing more can be added.
+  final bool tooFar;
   final ValueChanged<int> onChanged;
   final VoidCallback onTap;
 
@@ -543,9 +588,13 @@ class _DishTile extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (!available)
+                            if (!available || (tooFar && quantity == 0))
                               Text(
-                                context.t('l_Unavailable'),
+                                context.t(
+                                  available
+                                      ? 'l_Too_far_short'
+                                      : 'l_Unavailable',
+                                ),
                                 style: const TextStyle(
                                   fontSize: 13,
                                   color: AppColors.subtle,
