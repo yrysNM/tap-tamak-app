@@ -19,8 +19,8 @@ class CookProfileScreen extends ConsumerWidget {
     final info = ref.watch(cookInfoProvider).value;
     final schedule = ref.watch(cookScheduleProvider).value;
     return ProfileScreen(
+      showAccountCard: false,
       extra: [
-        const SizedBox(height: 16),
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
