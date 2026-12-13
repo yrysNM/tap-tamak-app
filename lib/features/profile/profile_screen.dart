@@ -15,123 +15,83 @@ import '../auth/presentation/validators.dart';
 import '../moderation/data/moderation_repository.dart';
 
 /// Profile shared by customers and cooks. [extra] lets the cook profile add
-/// its own sections (stats, schedule) above the common settings.
-/// [avatarImage] and [onAvatarTap] let the cook show and change the photo
-/// clients see right in the header card.
+/// its own sections (photo, schedule) above the common settings.
+/// The cook profile hides the account card: its own card already shows
+/// the photo clients see.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({
     super.key,
     this.extra = const [],
-    this.avatarImage,
-    this.onAvatarTap,
+    this.showAccountCard = true,
   });
   final List<Widget> extra;
-  final String? avatarImage;
-  final VoidCallback? onAvatarTap;
+  final bool showAccountCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
     final locale = ref.watch(localeProvider);
-    final image = avatarImage ?? user?.avatarUrl;
-    final Widget avatar = ClipOval(
-      child: SizedBox(
-        width: 56,
-        height: 56,
-        child: image != null
-            ? NetImage(image, icon: Icons.person)
-            : Container(
-                color: AppColors.primary.withValues(alpha: 0.15),
-                alignment: Alignment.center,
-                child: Text(
-                  (user?.firstName.isNotEmpty ?? false)
-                      ? user!.firstName[0].toUpperCase()
-                      : '?',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryText,
-                  ),
-                ),
-              ),
-      ),
-    );
     return Scaffold(
       appBar: AppBar(title: Text(context.t('l_Profile'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          SurfaceCard(
-            child: Row(
-              children: [
-                if (onAvatarTap == null)
-                  avatar
-                else
-                  Semantics(
-                    button: true,
-                    label: context.t('l_Change_photo'),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: onAvatarTap,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          avatar,
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.surface,
-                                  width: 2,
+          if (showAccountCard)
+            SurfaceCard(
+              child: Row(
+                children: [
+                  ClipOval(
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: user?.avatarUrl != null
+                          ? NetImage(user!.avatarUrl, icon: Icons.person)
+                          : Container(
+                              color: AppColors.primary.withValues(alpha: 0.15),
+                              alignment: Alignment.center,
+                              child: Text(
+                                (user?.firstName.isNotEmpty ?? false)
+                                    ? user!.firstName[0].toUpperCase()
+                                    : '?',
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryText,
                                 ),
                               ),
-                              child: const Icon(
-                                Icons.photo_camera,
-                                size: 12,
-                                color: Colors.white,
-                              ),
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user?.firstName ?? '',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (user?.phone != null)
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          user!.phone!,
-                          style: Theme.of(context).textTheme.bodySmall,
+                          user?.firstName ?? '',
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      Text(
-                        context.t(
-                          user?.isCook ?? false ? 'l_Cook' : 'l_Client',
+                        if (user?.phone != null)
+                          Text(
+                            user!.phone!,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        Text(
+                          context.t(
+                            user?.isCook ?? false ? 'l_Cook' : 'l_Client',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.primaryText,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.primaryText,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           ...extra,
           _Group(
             title: context.t('l_Profile_settings'),
