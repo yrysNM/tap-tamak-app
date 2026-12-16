@@ -6,6 +6,7 @@ import 'package:taptamaq/features/cooks/data/cook_models.dart';
 import 'package:taptamaq/features/cooks/data/cooks_repository.dart';
 import 'package:taptamaq/features/cooks/presentation/cook_menu_screen.dart';
 import 'package:taptamaq/features/cooks/presentation/nearby.dart';
+import 'package:taptamaq/features/geo/data/delivery_zone.dart';
 import 'package:taptamaq/features/geo/data/geo.dart';
 
 import 'helpers.dart';
@@ -68,5 +69,11 @@ void main() {
     await _pumpMenu(t, _near);
     expect(find.textContaining('км жерде'), findsNothing);
     expect(find.text('Себетке'), findsOneWidget);
+  });
+
+  test('isDistanceExempt: only listed test accounts', () {
+    expect(isDistanceExempt(distanceExemptUserIds.first), isTrue);
+    expect(isDistanceExempt('someone-else'), isFalse);
+    expect(isDistanceExempt(null), isFalse);
   });
 }
