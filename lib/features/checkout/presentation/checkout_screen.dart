@@ -472,11 +472,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         ? formatTenge(_quote!.deliveryFee)
                         : (_quoting ? '…' : context.t('l_After_address')),
                   ),
-                  if ((_quote?.platformFee ?? 0) > 0)
-                    _Row(
-                      context.t('l_Service_fee'),
-                      formatTenge(_quote!.platformFee),
-                    ),
                   const Divider(height: 20),
                   _Row(context.t('l_Total'), formatTenge(total), bold: true),
                 ],
