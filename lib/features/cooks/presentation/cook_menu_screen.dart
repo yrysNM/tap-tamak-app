@@ -8,12 +8,14 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_widgets.dart';
 import '../../../core/widgets/common.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../basket/data/basket.dart';
 import '../../basket/presentation/basket_button.dart';
 import '../../moderation/presentation/moderation_sheets.dart';
 import '../../moderation/data/moderation_repository.dart';
 import '../data/cook_models.dart';
 import '../data/cooks_repository.dart';
+import '../../geo/data/delivery_zone.dart';
 import '../../geo/data/geo.dart';
 import 'nearby.dart';
 
@@ -61,6 +63,9 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
   Widget build(BuildContext context) {
     final menu = ref.watch(cookMenuProvider(widget.cookId));
     final me = ref.watch(userLocationProvider).value;
+    final distanceExempt = isDistanceExempt(
+      ref.watch(authControllerProvider).user?.id,
+    );
     final basket = ref.watch(basketProvider).value ?? Basket.empty;
     final cookGroup = basket.groups
         .where((g) => g.cook.id == widget.cookId)
@@ -108,7 +113,7 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
         value: menu,
         onRetry: () => ref.invalidate(cookMenuProvider(widget.cookId)),
         data: (m) {
-          final tooFar = cookTooFar(m.cook, me);
+          final tooFar = cookTooFar(m.cook, me) && !distanceExempt;
           return RefreshIndicator(
             onRefresh: () =>
                 ref.refresh(cookMenuProvider(widget.cookId).future),

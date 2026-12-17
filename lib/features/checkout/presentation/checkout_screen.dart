@@ -161,6 +161,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   // ------------------------------------------------------------ order
 
+  /// Basket cooks too far from the delivery address (none for test accounts
+  /// listed in [distanceExemptUserIds]).
+  List<CookOpenStatus> _farCooks(Map<String, CookOpenStatus>? statuses) =>
+      isDistanceExempt(ref.read(authControllerProvider).user?.id)
+      ? const []
+      : farCooks(statuses, _address?.point);
+
   CheckoutPayload _payload() => CheckoutPayload(
     addressLine: _address!.displayName,
     city: _address!.city,
@@ -221,7 +228,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         return;
       }
       // Cooks deliver only within maxCookDistanceKm of the delivery address.
-      final far = farCooks(statuses, _address?.point);
+      final far = _farCooks(statuses);
       if (far.isNotEmpty) {
         if (mounted) {
           showAppSnack(
@@ -268,7 +275,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final total = _quote?.total ?? basket.total;
     final statuses = ref.watch(basketCookStatusProvider).value;
     final closed = closedCooks(statuses);
-    final far = farCooks(statuses, _address?.point);
+    final far = _farCooks(statuses);
 
     return Scaffold(
       appBar: AppBar(title: Text(context.t('l_Checkout'))),
