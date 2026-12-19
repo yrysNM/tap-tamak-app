@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taptamaq/features/basket/data/basket.dart';
+import 'package:taptamaq/features/cook/data/cook_api.dart';
 import 'package:taptamaq/features/cooks/data/cook_models.dart';
 import 'package:taptamaq/features/geo/data/geo.dart';
 import 'package:taptamaq/features/orders/data/orders.dart';
@@ -128,5 +129,15 @@ void main() {
     expect(a.shortLine, 'улица Абая 150');
     expect(a.precise, isFalse);
     expect(distanceKm(almatyCenter, a.point), lessThan(0.1));
+  });
+
+  test('CookStats labels the commission with the rate from the API', () {
+    const stats = CookStats({'commissionPercent': 10, 'commissionTotal': 500});
+    expect(stats.commissionPercent, 10);
+    expect(stats.withCommissionPercent('Total commission'), 'Total commission (10%)');
+
+    const legacy = CookStats({'commissionTotal': 500});
+    expect(legacy.commissionPercent, isNull);
+    expect(legacy.withCommissionPercent('Total commission'), 'Total commission');
   });
 }
