@@ -18,7 +18,7 @@ class Env {
 
   static const kaspiPaymentNumber = String.fromEnvironment(
     'KASPI_PAYMENT_NUMBER',
-    defaultValue: '+7 (777) 779-91-97',
+    defaultValue: '+7 (706) 408-02-44',
   );
 
   /// Versions of the legal documents the user accepts on registration.
