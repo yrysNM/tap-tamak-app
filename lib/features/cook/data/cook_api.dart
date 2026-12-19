@@ -70,6 +70,16 @@ class CookStats {
   double num_(String k) => asDouble(raw[k]);
   int int_(String k) => asInt(raw[k]);
   bool get isActiveNow => asBool(raw['isActiveNow']);
+
+  /// Commission rate for new orders as the API reports it (null from an older API).
+  int? get commissionPercent =>
+      raw['commissionPercent'] == null ? null : asInt(raw['commissionPercent']);
+
+  /// [label] followed by the API's commission rate, e.g. "Total commission (12%)".
+  String withCommissionPercent(String label) {
+    final p = commissionPercent;
+    return p == null ? label : '$label ($p%)';
+  }
 }
 
 class CookSchedule {

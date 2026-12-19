@@ -144,7 +144,7 @@ class CookDashboardScreen extends ConsumerWidget {
                       formatTenge(s.num_('revenueTotal')),
                     ),
                     _Line(
-                      context.t('l_Stats_commission_total'),
+                      s.withCommissionPercent(context.t('l_Stats_commission_total')),
                       formatTenge(s.num_('commissionTotal')),
                     ),
                     _Line(
