@@ -24,10 +24,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _query = '';
 
-  /// Cooks within reach of [me] that match the search, online first.
-  List<CookSummary> _filter(List<CookSummary> cooks, LatLng me) {
+  /// All cooks that match the search: online first, then the nearest.
+  /// Cooks too far to order from are listed too, with a warning on the card.
+  List<CookSummary> _filter(List<CookSummary> cooks, LatLng? me) {
     final q = _query.trim().toLowerCase();
-    final list = nearbyCooks(cooks, me)
+    final list = cooks
         .where(
           (c) =>
               q.isEmpty ||
@@ -37,6 +38,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .toList();
     list.sort((a, b) {
       if (a.isAvailable != b.isAvailable) return a.isAvailable ? -1 : 1;
+      if (me == null || a.hasCoords != b.hasCoords) {
+        return a.hasCoords == b.hasCoords ? 0 : (a.hasCoords ? -1 : 1);
+      }
+      if (!a.hasCoords) return 0;
       return distanceKm(me, a.point).compareTo(distanceKm(me, b.point));
     });
     return list;
@@ -84,43 +89,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                     ),
-                    if (me != null) ...[
+                    if (me != null || !location.isLoading) ...[
                       const SizedBox(height: 12),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.white,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            boxShadow: AppShadows.card,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.location_on_outlined,
-                                size: 16,
-                                color: AppColors.primary,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  context.t('l_Cooks_within_radius', {
-                                    'km': maxCookDistanceLabel,
-                                  }),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.body,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: _RadiusChip(
+                          // Without a location the chip asks for it, so the
+                          // app can tell which cooks are close enough.
+                          label: me != null
+                              ? context.t('l_Order_radius_hint', {
+                                  'km': maxCookDistanceLabel,
+                                })
+                              : context.t('l_Enable_location'),
+                          onTap: me == null ? () => retryLocation(ref) : null,
                         ),
                       ),
                     ],
@@ -131,23 +112,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
             ...switch (cooks) {
-              // Only cooks near the client are shown, so the list waits for
-              // the location and asks for it when it is unknown.
-              AsyncValue(:final value?) when me != null => _list(
-                _filter(value, me),
-              ),
-              AsyncValue(hasValue: true) when !location.isLoading => [
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: LocationNeeded(),
-                ),
-              ],
-              AsyncValue(hasValue: true) => [
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ],
+              AsyncValue(:final value?) => _list(_filter(value, me)),
               AsyncValue(:final error?) => [
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -180,12 +145,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: _query.trim().isEmpty
-              ? const NoCooksNearby()
-              : EmptyState(
-                  icon: Icons.search_off_rounded,
-                  title: context.t('l_No_cooks_found'),
-                ),
+          child: EmptyState(
+            icon: Icons.search_off_rounded,
+            title: context.t('l_No_cooks_found'),
+          ),
         ),
       ];
     }
@@ -205,4 +168,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     ];
   }
+}
+
+/// White pill under the search: the order radius, or a button that asks for
+/// the location when it is unknown.
+class _RadiusChip extends StatelessWidget {
+  const _RadiusChip({required this.label, this.onTap});
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      boxShadow: AppShadows.card,
+    ),
+    child: Material(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                onTap == null
+                    ? Icons.location_on_outlined
+                    : Icons.location_off_outlined,
+                size: 16,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: onTap == null
+                        ? AppColors.body
+                        : AppColors.primaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

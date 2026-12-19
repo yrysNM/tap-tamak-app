@@ -13,6 +13,10 @@ class SignedOut extends AuthController {
 
 void main() {
   testWidgets('signed-out user lands on login and sees validation', (t) async {
+    // A phone-sized screen, as on a real device.
+    t.view.physicalSize = const Size(1170, 2532);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({'app.locale': 'kk'});
     final prefs = await SharedPreferences.getInstance();
     await t.pumpWidget(

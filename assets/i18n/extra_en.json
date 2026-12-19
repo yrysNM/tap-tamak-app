@@ -136,5 +136,9 @@
   "l_Receipt_uploaded": "Receipt sent. We'll confirm your payment shortly.",
   "l_Receipt_under_review": "Receipt under review",
   "l_Receipt_upload_hint": "After the transfer, attach a screenshot of the Kaspi receipt. Without a receipt before the timer ends, the order is cancelled.",
-  "l_Receipt_sent_hint": "Receipt received. We'll check the payment and pass the order to the cook."
+  "l_Receipt_sent_hint": "Receipt received. We'll check the payment and pass the order to the cook.",
+  "l_Order_radius_hint": "Orders only from cooks within {km} km",
+  "l_Cook_far_badge": "Over {km} km away",
+  "l_Cook_far_notice": "This cook is {distance} km from you. You can only order from cooks within {km} km, so this menu is view-only.",
+  "l_Too_far_short": "Too far"
 }

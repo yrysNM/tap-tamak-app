@@ -57,13 +57,13 @@ class _CooksMapScreenState extends ConsumerState<CooksMapScreen> {
     }
   }
 
-  /// Cooks within reach of the client: online first, then the nearest.
-  /// Without a location nobody is shown; the screen asks for it instead.
+  /// Every cook with a location: online first, then the nearest. Cooks too
+  /// far to order from are shown too, with a warning on their card.
   List<CookSummary> _sorted(List<CookSummary> cooks, LatLng? me) {
-    if (me == null) return const [];
-    final list = nearbyCooks(cooks, me);
+    final list = cooks.where((c) => c.hasCoords).toList();
     list.sort((a, b) {
       if (a.isAvailable != b.isAvailable) return a.isAvailable ? -1 : 1;
+      if (me == null) return 0;
       return distanceKm(me, a.point).compareTo(distanceKm(me, b.point));
     });
     return list;
@@ -131,7 +131,7 @@ class _CooksMapScreenState extends ConsumerState<CooksMapScreen> {
             ),
             children: [
               const AppTileLayer(),
-              // The area cooks are shown and ordered from.
+              // The area cooks can be ordered from.
               if (me != null)
                 CircleLayer(
                   circles: [
@@ -189,20 +189,6 @@ class _CooksMapScreenState extends ConsumerState<CooksMapScreen> {
             ),
           if (me == null && location.isLoading)
             const Center(child: CircularProgressIndicator()),
-          if (me == null && !location.isLoading)
-            const Positioned(
-              left: 16,
-              right: 16,
-              top: 16,
-              child: Card(child: LocationNeeded()),
-            ),
-          if (me != null && cooks.hasValue && onMap.isEmpty)
-            const Positioned(
-              left: 16,
-              right: 16,
-              top: 16,
-              child: Card(child: NoCooksNearby()),
-            ),
           if (onMap.isNotEmpty)
             Positioned(
               left: 12,
@@ -320,6 +306,7 @@ class _MapCookCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(userLocationProvider).value;
     final distance = distanceLabel(context, cook, me);
+    final tooFar = cookTooFar(cook, me);
     final statusColor = cook.isAvailable ? AppColors.success : AppColors.subtle;
     const meta = TextStyle(fontSize: 13, color: AppColors.subtle);
 
@@ -405,13 +392,28 @@ class _MapCookCard extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            const Icon(
-                              Icons.near_me_rounded,
+                            Icon(
+                              tooFar
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.near_me_rounded,
                               size: 13,
-                              color: AppColors.caption,
+                              color: tooFar
+                                  ? AppColors.warning
+                                  : AppColors.caption,
                             ),
                             const SizedBox(width: 4),
-                            Text(distance, style: meta),
+                            Flexible(
+                              child: Text(
+                                tooFar
+                                    ? '$distance · ${context.t('l_Cook_far_badge', {'km': maxCookDistanceLabel})}'
+                                    : distance,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tooFar
+                                    ? meta.copyWith(color: AppColors.heading)
+                                    : meta,
+                              ),
+                            ),
                           ],
                         ),
                       ],

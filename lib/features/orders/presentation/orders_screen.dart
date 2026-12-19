@@ -526,7 +526,7 @@ class _PaymentBoxState extends ConsumerState<_PaymentBox> {
           ),
           const SizedBox(height: 8),
           Text(
-            '${context.t('l_Transfer_to_kaspi')} ${formatTenge(order.totalAmount)} ${context.t('l_Kaspi_payment_hint')}',
+            '${context.t('l_Transfer_to_kaspi')} ${formatTenge(order.amountToPay)} ${context.t('l_Kaspi_payment_hint')}',
             style: const TextStyle(fontSize: 14, height: 1.35),
           ),
           const SizedBox(height: 10),
@@ -579,6 +579,19 @@ class _PaymentBoxState extends ConsumerState<_PaymentBox> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(height: 8),
+          _CopyTile(
+            label: context.t('l_Payment_amount'),
+            value: formatTenge(order.amountToPay),
+            copyText: order.amountToPay.round().toString(),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            order.payDiscount > 0
+                ? '${context.t('l_Exact_amount_discount')} ${formatTenge(order.payDiscount)}. ${context.t('l_Exact_amount_hint')}'
+                : context.t('l_Exact_amount_hint'),
+            style: const TextStyle(fontSize: 13, color: AppColors.subtle),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -660,4 +673,62 @@ Future<String?> showReasonSheet(
       ),
     ),
   );
+}
+
+/// White tile with a label and a value; tapping copies [copyText].
+class _CopyTile extends StatelessWidget {
+  const _CopyTile({
+    required this.label,
+    required this.value,
+    required this.copyText,
+  });
+
+  final String label;
+  final String value;
+  final String copyText;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          Clipboard.setData(ClipboardData(text: copyText));
+          showAppSnack(context, 'l_Copied');
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.subtle,
+                      ),
+                    ),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.copy_rounded, color: AppColors.primary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

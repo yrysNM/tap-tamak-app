@@ -1,19 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:material_ui/material_ui.dart';
 
-import '../../../core/i18n/i18n.dart';
-import '../../../core/widgets/common.dart';
 import '../../geo/data/delivery_zone.dart';
 import '../../geo/data/geo.dart';
 import '../data/cook_models.dart';
 
-/// Cooks with coordinates within [maxCookDistanceKm] of [me].
-List<CookSummary> nearbyCooks(List<CookSummary> cooks, LatLng me) => [
-  for (final c in cooks)
-    if (c.hasCoords && withinCookReach(me, c.point)) c,
-];
+/// Whether [cook] is known to be farther than [maxCookDistanceKm] from
+/// [me]. All cooks are listed, but orders go only to cooks within reach.
+/// Without a location or cook coordinates nothing is known: the checkout and
+/// the server still check the delivery address.
+bool cookTooFar(CookSummary cook, LatLng? me) =>
+    me != null && cook.hasCoords && !withinCookReach(me, cook.point);
 
 String get maxCookDistanceLabel => maxCookDistanceKm.toStringAsFixed(0);
 
@@ -31,30 +29,4 @@ Future<void> retryLocation(WidgetRef ref) async {
     // Settings could not be opened; the retry below still runs.
   }
   ref.invalidate(userLocationProvider);
-}
-
-/// Shown instead of the cooks when the phone's location is unknown.
-class LocationNeeded extends ConsumerWidget {
-  const LocationNeeded({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => EmptyState(
-    icon: Icons.location_off_outlined,
-    title: context.t('l_Location_needed_title'),
-    subtitle: context.t('l_Location_needed_text', {'km': maxCookDistanceLabel}),
-    actionLabel: context.t('l_Enable_location'),
-    onAction: () => retryLocation(ref),
-  );
-}
-
-/// Shown when nobody cooks within [maxCookDistanceKm] of the client.
-class NoCooksNearby extends StatelessWidget {
-  const NoCooksNearby({super.key});
-
-  @override
-  Widget build(BuildContext context) => EmptyState(
-    icon: Icons.near_me_disabled_outlined,
-    title: context.t('l_No_cooks_nearby'),
-    subtitle: context.t('l_No_cooks_nearby_hint', {'km': maxCookDistanceLabel}),
-  );
 }
