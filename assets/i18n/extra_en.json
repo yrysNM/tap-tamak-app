@@ -140,5 +140,9 @@
   "l_Order_radius_hint": "Orders only from cooks within {km} km",
   "l_Cook_far_badge": "Over {km} km away",
   "l_Cook_far_notice": "This cook is {distance} km from you. You can only order from cooks within {km} km, so this menu is view-only.",
-  "l_Too_far_short": "Too far"
+  "l_Too_far_short": "Too far",
+  "l_Update_required": "Update the app",
+  "l_Update_required_text": "This version is out of date. Install the new version from the store to continue.",
+  "l_Update_now": "Update",
+  "l_Store_open_failed": "Could not open the store. Search for TapTamaq in the App Store or Google Play."
 }
