@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../storage/token_storage.dart';
@@ -142,6 +143,10 @@ class ApiClient {
   // ------------------------------------------------------------ interceptors
 
   void _onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    // Lets the server refuse orders from versions that must be updated.
+    options.headers['X-App-Platform'] = defaultTargetPlatform.name
+        .toLowerCase();
+    options.headers['X-App-Version'] = Env.appVersion;
     final token = _accessToken;
     if (token != null && !options.headers.containsKey('Authorization')) {
       options.headers['Authorization'] = 'Bearer $token';

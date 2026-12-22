@@ -140,5 +140,9 @@
   "l_Order_radius_hint": "Тапсырыс тек {km} км радиустағы аспаздардан",
   "l_Cook_far_badge": "{km} км-ден алыс",
   "l_Cook_far_notice": "Бұл аспаз сізден {distance} км жерде. Тапсырыс тек {km} км радиустағы аспаздардан беріледі, сондықтан бұл мәзірді тек қарай аласыз.",
-  "l_Too_far_short": "Алыс"
+  "l_Too_far_short": "Алыс",
+  "l_Update_required": "Қосымшаны жаңартыңыз",
+  "l_Update_required_text": "Бұл нұсқа ескірді. Жалғастыру үшін дүкеннен жаңа нұсқасын орнатыңыз.",
+  "l_Update_now": "Жаңарту",
+  "l_Store_open_failed": "Дүкен ашылмады. App Store немесе Google Play-ден TapTamaq деп іздеңіз."
 }

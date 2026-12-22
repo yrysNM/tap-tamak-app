@@ -9,6 +9,7 @@ import 'core/i18n/i18n.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/application/auth_controller.dart';
 import 'features/basket/data/basket.dart';
+import 'features/update/update_gate.dart';
 import 'router.dart';
 
 class TapTamaqApp extends ConsumerWidget {
@@ -25,6 +26,7 @@ class TapTamaqApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       routerConfig: ref.watch(routerProvider),
+      builder: (_, child) => UpdateGate(child: child!),
       locale: ref.watch(localeProvider),
       supportedLocales: supportedLocales,
       localizationsDelegates: const [

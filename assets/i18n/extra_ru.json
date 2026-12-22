@@ -140,5 +140,9 @@
   "l_Order_radius_hint": "Заказ только у поваров в радиусе {km} км",
   "l_Cook_far_badge": "Дальше {km} км",
   "l_Cook_far_notice": "Этот повар в {distance} км от вас. Заказывать можно только у поваров в радиусе {km} км, поэтому это меню доступно только для просмотра.",
-  "l_Too_far_short": "Далеко"
+  "l_Too_far_short": "Далеко",
+  "l_Update_required": "Обновите приложение",
+  "l_Update_required_text": "Эта версия устарела. Чтобы продолжить, установите новую версию из магазина.",
+  "l_Update_now": "Обновить",
+  "l_Store_open_failed": "Не удалось открыть магазин. Найдите TapTamaq в App Store или Google Play."
 }
