@@ -354,7 +354,7 @@ class OrdersRepository {
     body: {'reason': ?reason},
   );
 
-  /// Kaspi transfer receipt (photo); stops the server payment window.
+  /// Kaspi transfer receipt (photo or PDF); stops the server payment window.
   Future<void> uploadReceipt(String id, ReceiptFile file) =>
       _api.upload<Object?>(
         '/orders/${Uri.encodeComponent(id)}/payment-receipt',
