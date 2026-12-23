@@ -453,11 +453,42 @@ class _PaymentBoxState extends ConsumerState<_PaymentBox> {
 
   Order get order => widget.order;
 
+  /// Photo from the gallery (false) or a PDF file (true); null when dismissed.
+  Future<bool?> _askReceiptKind() => showModalBottomSheet<bool>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(context.t('l_Receipt_from_gallery')),
+            onTap: () => Navigator.pop(ctx, false),
+          ),
+          ListTile(
+            leading: const Icon(Icons.picture_as_pdf_outlined),
+            title: Text(context.t('l_Receipt_pdf_file')),
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Future<void> _attachReceipt() async {
-    final file = await pickReceiptPhoto();
+    final pdf = await _askReceiptKind();
+    if (pdf == null) return;
+    final ReceiptFile? file;
+    try {
+      file = pdf ? await pickReceiptPdf() : await pickReceiptPhoto();
+    } on ReceiptPickException catch (e) {
+      if (mounted) showAppSnack(context, e.messageKey, error: true);
+      return;
+    }
     if (file == null || !mounted) return;
-    if (file.bytes.length > maxImageBytes) {
-      showAppSnack(context, 'l_Photo_max_8mb', error: true);
+    if (file.bytes.length > maxReceiptBytes) {
+      showAppSnack(context, 'l_Receipt_max_8mb', error: true);
       return;
     }
     setState(() => _uploading = true);

@@ -8,6 +8,9 @@ import '../../features/cook/data/cook_api.dart';
 const maxImageBytes = 8 * 1024 * 1024;
 const maxPdfBytes = 15 * 1024 * 1024;
 
+/// The server takes payment receipts (photo or PDF) up to this size.
+const maxReceiptBytes = 8 * 1024 * 1024;
+
 String mimeFor(String name) {
   final n = name.toLowerCase();
   if (n.endsWith('.png')) return 'image/png';
@@ -54,7 +57,7 @@ Future<List<PickedUpload>> pickImages({int limit = 6}) async {
   return out;
 }
 
-/// In-memory picked photo; works on web too (no file path needed).
+/// In-memory picked receipt (photo or PDF); works on web too (no file path needed).
 class ReceiptFile {
   const ReceiptFile({required this.bytes, required this.name, required this.mime});
   final List<int> bytes;
@@ -77,6 +80,38 @@ Future<ReceiptFile?> pickReceiptPhoto() async {
     mime: f.mimeType ?? mimeFor(f.name),
   );
 }
+
+/// The picked receipt cannot be sent; [messageKey] is an i18n key.
+class ReceiptPickException implements Exception {
+  const ReceiptPickException(this.messageKey);
+  final String messageKey;
+}
+
+/// Payment receipt saved as a PDF (Kaspi "Share" → file). Throws
+/// [ReceiptPickException] when the file is too big or is not a PDF.
+Future<ReceiptFile?> pickReceiptPdf() async {
+  final f = await FilePicker.pickFile(
+    type: FileType.custom,
+    allowedExtensions: const ['pdf'],
+  );
+  if (f == null) return null;
+  // Checked before reading, so a huge file never gets loaded into memory.
+  if ((await f.length() ?? 0) > maxReceiptBytes) {
+    throw const ReceiptPickException('l_Receipt_max_8mb');
+  }
+  final bytes = await f.readAsBytes();
+  if (!isPdfBytes(bytes)) {
+    throw const ReceiptPickException('l_Receipt_not_pdf');
+  }
+  // Some Android file providers drop the extension, so the type is not taken
+  // from the name.
+  return ReceiptFile(bytes: bytes, name: f.name, mime: 'application/pdf');
+}
+
+/// Whether the content is a PDF: "%PDF-" within the first 1024 bytes, which is
+/// how PDF readers look for it.
+bool isPdfBytes(List<int> bytes) =>
+    String.fromCharCodes(bytes.take(1024)).contains('%PDF-');
 
 /// PDF or image document (certificates).
 Future<PickedUpload?> pickDocument() async {
