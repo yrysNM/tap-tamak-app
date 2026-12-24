@@ -8,7 +8,7 @@ class Env {
 
   /// Same as the version name in pubspec.yaml (a test keeps them equal).
   /// The server compares it with the oldest version it still allows.
-  static const appVersion = '1.1.7';
+  static const appVersion = '1.1.8';
 
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
