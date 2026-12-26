@@ -6,6 +6,13 @@ import 'geo.dart';
 /// A client sees, and can order from, only cooks this close to them.
 const maxCookDistanceKm = 2.0;
 
+/// Test accounts (user ids) that may order from a cook at any distance; the
+/// district rule still applies. The server lists the same ids in
+/// DISTANCE_EXEMPT_USER_IDS.
+const distanceExemptUserIds = {'42dc7cb0-93cf-4f09-9989-917c7999f726'};
+
+bool isDistanceExempt(String? userId) => distanceExemptUserIds.contains(userId);
+
 /// A city district we deliver to.
 class DeliveryDistrict {
   const DeliveryDistrict({
