@@ -255,6 +255,12 @@ class CookApi {
     body: {'reason': reason},
   );
 
+  /// COOKING → READY. Later steps are set by operators in the CRM.
+  Future<void> markReady(String id) => _api.patch<Object?>(
+    '/orders/${Uri.encodeComponent(id)}/status',
+    body: {'status': orderStatusToApi(OrderStatus.ready)},
+  );
+
   // Dishes
   Future<List<Dish>> dishes() async {
     final data = await _api.get<Object?>(

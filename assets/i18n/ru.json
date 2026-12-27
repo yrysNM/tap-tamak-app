@@ -217,7 +217,7 @@
   "l_Order_menu": "Меню заказа",
   "l_Minutes_left": "Осталось {minutes} мин",
   "l_Transfer_to_kaspi": "Переведите",
-  "l_Kaspi_payment_hint": "на Kaspi в течение 5 минут.",
+  "l_Kaspi_payment_hint": "на Kaspi в течение 15 минут.",
   "l_Order_awaiting_payment_delivery_warning": "Стоимость доставки: {amount} ₸ (уже включена в сумму ниже).",
   "l_Order_awaiting_payment_breakdown": "Блюда: {dishes} ₸ + доставка: {delivery} ₸.",
   "l_Payment_number": "Номер для оплаты:",

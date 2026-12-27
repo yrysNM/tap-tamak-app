@@ -15,8 +15,8 @@ import '../../orders/presentation/orders_screen.dart' show showReasonSheet;
 import '../data/cook_api.dart';
 
 /// Cook orders: New (accept within 10 min) / In progress / Done.
-/// The cook only accepts or rejects; ready / on the way / delivered are set
-/// by operators in the CRM. CONFIRMED (customer received it) is history.
+/// The cook accepts or rejects, then marks the food ready; on the way /
+/// delivered are set by operators in the CRM. CONFIRMED (customer received it) is history.
 class CookOrdersScreen extends ConsumerStatefulWidget {
   const CookOrdersScreen({super.key});
 
@@ -256,6 +256,32 @@ class _CookOrderCardState extends ConsumerState<CookOrderCard> {
     }
   }
 
+  Future<void> _markReady() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.t('l_Mark_ready_q')),
+        content: Text(context.t('l_Mark_ready_hint')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(context.t('l_Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(context.t('l_Mark_ready')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _act(
+        () => ref.read(cookApiProvider).markReady(o.id),
+        'l_Order_marked_ready',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).languageCode;
@@ -409,6 +435,15 @@ class _CookOrderCardState extends ConsumerState<CookOrderCard> {
                     ),
                   ),
                 ],
+              ),
+            ],
+            if (o.status == OrderStatus.cooking) ...[
+              const SizedBox(height: 12),
+              PrimaryButton(
+                label: context.t('l_Mark_ready'),
+                icon: Icons.check_rounded,
+                loading: _busy,
+                onPressed: _markReady,
               ),
             ],
           ],

@@ -216,7 +216,7 @@
   "l_Order_menu": "Order menu",
   "l_Minutes_left": "{minutes} min left",
   "l_Transfer_to_kaspi": "Transfer",
-  "l_Kaspi_payment_hint": "to Kaspi within 5 minutes.",
+  "l_Kaspi_payment_hint": "to Kaspi within 15 minutes.",
   "l_Order_awaiting_payment_delivery_warning": "Delivery fee: {amount} ₸ (included in the total below).",
   "l_Order_awaiting_payment_breakdown": "Dishes: {dishes} ₸ + delivery: {delivery} ₸.",
   "l_Payment_number": "Payment number:",

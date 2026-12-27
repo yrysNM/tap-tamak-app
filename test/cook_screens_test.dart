@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextButton;
+import 'package:taptamaq/core/providers.dart';
 import 'package:taptamaq/features/auth/data/auth_models.dart';
 import 'package:taptamaq/features/cook/data/cook_api.dart';
 import 'package:taptamaq/features/cook/orders/cook_orders_screen.dart';
@@ -6,6 +8,14 @@ import 'package:taptamaq/features/cook/verification/verification_screen.dart';
 import 'package:taptamaq/features/orders/data/orders.dart';
 
 import 'helpers.dart';
+
+class _FakeCookApi extends CookApi {
+  _FakeCookApi(super.api);
+  final ready = <String>[];
+
+  @override
+  Future<void> markReady(String id) async => ready.add(id);
+}
 
 void main() {
   test('CONFIRMED (customer received it) is history, not in progress', () {
@@ -48,7 +58,7 @@ void main() {
     expect(find.textContaining('0'), findsWidgets);
   });
 
-  testWidgets('cook order card: accept/reject while waiting, no status buttons after', (
+  testWidgets('cook order card: accept/reject while waiting, mark ready while cooking', (
     t,
   ) async {
     final now = DateTime.now()
@@ -83,8 +93,12 @@ void main() {
         'items': [],
       }),
     ];
+    late final _FakeCookApi api;
     await pump(t, const CookOrdersScreen(), [
       cookOrdersProvider.overrideWith((ref) async => orders),
+      cookApiProvider.overrideWith(
+        (ref) => api = _FakeCookApi(ref.watch(apiClientProvider)),
+      ),
     ]);
     expect(find.text('№ A-1'), findsOneWidget);
     expect(find.text('Қабылдау'), findsOneWidget);
@@ -95,6 +109,17 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('№ B-2'), findsOneWidget);
-    expect(find.text('Дайын'), findsNothing);
+
+    // Backing out of the confirmation sends nothing.
+    await t.tap(find.text('Дайын'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Болдырмау'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Дайын'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(TextButton, 'Дайын'));
+    await t.pumpAndSettle();
+    expect(api.ready, ['b']);
+    expect(find.text('Тапсырыс дайын деп белгіленді'), findsOneWidget);
   });
 }
