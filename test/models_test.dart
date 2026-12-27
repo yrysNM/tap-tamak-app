@@ -92,7 +92,7 @@ void main() {
     expect(o.cancellableByCustomer, isTrue);
     expect(o.totalAmount, 4500);
     expect(o.items.single.name, 'Manty');
-    expect(o.paymentDeadline, DateTime.utc(2026, 12, 5, 10, 5));
+    expect(o.paymentDeadline, DateTime.utc(2026, 12, 5, 10, 15));
     expect(o.status.step, 0);
   });
 

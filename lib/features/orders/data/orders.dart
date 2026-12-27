@@ -106,7 +106,7 @@ extension OrderStatusX on OrderStatus {
 
 /// Fallback payment window for servers that don't send `paymentDeadlineAt`.
 /// The server cancels unpaid orders itself; the app only shows the countdown.
-const paymentTimeout = Duration(minutes: 5);
+const paymentTimeout = Duration(minutes: 15);
 
 /// Cook has 10 minutes to accept a paid order.
 const cookAcceptanceTimeout = Duration(minutes: 10);

@@ -39,8 +39,8 @@ void main() {
     await t.pump();
     expect(find.text('Белсенді'), findsOneWidget);
     expect(find.text('Тапсырысты төлеңіз'), findsOneWidget);
-    // The countdown only: the order's own time also reads 04:xx at 4 a.m.
-    expect(find.textContaining(RegExp(r'^04:\d\d$')), findsOneWidget);
+    // The countdown only: the order's own time also reads 14:xx at 2 p.m.
+    expect(find.textContaining(RegExp(r'^14:\d\d$')), findsOneWidget);
     expect(find.text('Айгүлдің асханасы'), findsOneWidget);
     await t.tap(find.text('Тарих'));
     await t.pumpAndSettle();

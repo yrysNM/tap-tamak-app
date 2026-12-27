@@ -217,7 +217,7 @@
   "l_Order_menu": "Тапсырыс мәзірі",
   "l_Minutes_left": "{minutes} мин қалды",
   "l_Transfer_to_kaspi": "Аударыңыз",
-  "l_Kaspi_payment_hint": "Kaspi арқылы 5 минут ішінде.",
+  "l_Kaspi_payment_hint": "Kaspi арқылы 15 минут ішінде.",
   "l_Order_awaiting_payment_delivery_warning": "Жеткізу ақысы: {amount} ₸ (төмендегі сомаға кіреді).",
   "l_Order_awaiting_payment_breakdown": "Тағамдар: {dishes} ₸ + жеткізу: {delivery} ₸.",
   "l_Payment_number": "Төлем нөмірі:",
