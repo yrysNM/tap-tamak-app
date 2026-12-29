@@ -7,6 +7,7 @@ import '../../../core/providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/json.dart';
 import '../../../core/utils/pickers.dart' show ReceiptFile;
+import '../../auth/application/auth_controller.dart';
 import '../../cooks/data/cook_models.dart';
 
 enum OrderStatus {
@@ -314,13 +315,22 @@ class OrderQuote {
 }
 
 class OrdersRepository {
-  OrdersRepository(this._api);
+  OrdersRepository(this._api, {this.asCustomer = false});
   final ApiClient _api;
+
+  /// Set for a cook in client mode: without it the server answers a cook with
+  /// their kitchen orders. Not sent for customers, who only have their own.
+  final bool asCustomer;
 
   Future<List<Order>> list({String? status, int limit = 50}) async {
     final data = await _api.get<Object?>(
       '/orders',
-      query: {'page': 1, 'limit': limit, 'status': status},
+      query: {
+        'page': 1,
+        'limit': limit,
+        'status': status,
+        'as': asCustomer ? 'customer' : null,
+      },
     );
     final raw = data is Map ? (data['items'] ?? data['data']) : data;
     final orders = asMapList(raw).map(Order.fromJson).toList()
@@ -377,7 +387,10 @@ class OrdersRepository {
 }
 
 final ordersRepositoryProvider = Provider(
-  (ref) => OrdersRepository(ref.watch(apiClientProvider)),
+  (ref) => OrdersRepository(
+    ref.watch(apiClientProvider),
+    asCustomer: ref.watch(authControllerProvider.select((s) => s.isCook)),
+  ),
 );
 
 final myOrdersProvider = FutureProvider.autoDispose<List<Order>>(

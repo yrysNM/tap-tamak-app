@@ -14,6 +14,7 @@ class CookSummary {
     this.latitude,
     this.longitude,
     this.isAvailable = false,
+    this.isOwn = false,
     this.kitchenPhotoUrls = const [],
     this.countDishes = 0,
     this.workStartAt,
@@ -30,6 +31,9 @@ class CookSummary {
   final double? latitude;
   final double? longitude;
   final bool isAvailable;
+
+  /// The signed-in cook's own kitchen; only the menu response sends it.
+  final bool isOwn;
   final List<String> kitchenPhotoUrls;
   final int countDishes;
 
@@ -58,6 +62,7 @@ class CookSummary {
     latitude: asDoubleOrNull(j['latitude']),
     longitude: asDoubleOrNull(j['longitude']),
     isAvailable: asBool(j['isAvailable'], true),
+    isOwn: asBool(j['isOwn']),
     kitchenPhotoUrls: asStringList(j['kitchenPhotoUrls']),
     countDishes: asInt(j['countDishes']),
     workStartAt: DateTime.tryParse(asString(j['workStartAt']))?.toLocal(),

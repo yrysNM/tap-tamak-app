@@ -14,14 +14,22 @@ class AuthState {
     this.status = AuthStatus.unknown,
     this.user,
     this.verificationStatus,
+    this.clientMode = false,
   });
 
   final AuthStatus status;
   final AppUser? user;
   final VerificationStatus? verificationStatus;
 
+  /// A cook who is using the customer side of the app to order food.
+  /// Means nothing for other roles.
+  final bool clientMode;
+
   bool get isSignedIn => status == AuthStatus.signedIn;
   bool get isCook => user?.isCook ?? false;
+
+  /// Shows the kitchen side of the app: a cook who is not in client mode.
+  bool get actsAsCook => isCook && !clientMode;
   bool get isApprovedCook =>
       isCook && verificationStatus == VerificationStatus.approved;
 
@@ -30,17 +38,20 @@ class AuthState {
     AppUser? user,
     VerificationStatus? verificationStatus,
     bool clearVerification = false,
+    bool? clientMode,
   }) => AuthState(
     status: status ?? this.status,
     user: user ?? this.user,
     verificationStatus: clearVerification
         ? null
         : (verificationStatus ?? this.verificationStatus),
+    clientMode: clientMode ?? this.clientMode,
   );
 }
 
 class AuthController extends Notifier<AuthState> {
   static const _verificationKey = 'verificationStatus';
+  static const _clientModeKey = 'clientMode';
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
@@ -72,11 +83,13 @@ class AuthController extends Notifier<AuthState> {
     final raw = await ref.read(tokenStorageProvider).readUserJson();
     AppUser? user;
     VerificationStatus? vs;
+    var clientMode = false;
     if (raw != null) {
       try {
         final map = json.decode(raw) as Map<String, dynamic>;
         user = AppUser.fromJson(map);
         vs = parseVerificationStatus(map[_verificationKey]);
+        clientMode = map[_clientModeKey] == true;
       } catch (_) {}
     }
     if (user == null) {
@@ -88,6 +101,7 @@ class AuthController extends Notifier<AuthState> {
       status: AuthStatus.signedIn,
       user: user,
       verificationStatus: vs,
+      clientMode: clientMode,
     );
     if (user.isCook) {
       // Refresh in the background; routing already uses the cached value.
@@ -150,6 +164,14 @@ class AuthController extends Notifier<AuthState> {
     _persistUser();
   }
 
+  /// Moves a cook to the customer side of the app and back. Survives a
+  /// restart, because Android may close the app while they pay in Kaspi.
+  void setClientMode(bool on) {
+    if (!state.isCook || on == state.clientMode) return;
+    state = state.copyWith(clientMode: on);
+    _persistUser();
+  }
+
   void updateUser(AppUser user) {
     state = state.copyWith(user: user);
     _persistUser();
@@ -174,6 +196,7 @@ class AuthController extends Notifier<AuthState> {
           json.encode({
             ...user.toJson(),
             _verificationKey: verificationStatusToApi(state.verificationStatus),
+            _clientModeKey: state.clientMode,
           }),
         );
   }

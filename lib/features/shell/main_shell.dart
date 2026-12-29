@@ -32,15 +32,20 @@ const cookTabs = [
 /// Bottom navigation that keeps each tab's stack alive. Figma style: white
 /// bar, grey icons, the active tab in an orange circle with an orange label.
 class MainShell extends StatelessWidget {
-  const MainShell({super.key, required this.shell, required this.tabs});
+  const MainShell({super.key, required this.shell, required this.tabs, this.banner});
 
   final StatefulNavigationShell shell;
   final List<ShellTab> tabs;
 
+  /// Optional strip between the page and the navigation bar.
+  final Widget? banner;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: shell,
+      body: banner == null
+          ? shell
+          : Column(children: [Expanded(child: shell), banner!]),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
           color: AppColors.white,

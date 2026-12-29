@@ -13,6 +13,7 @@ import '../auth/application/auth_controller.dart';
 import '../auth/data/auth_repository.dart';
 import '../auth/presentation/validators.dart';
 import '../moderation/data/moderation_repository.dart';
+import '../shell/mode_switch.dart';
 
 /// Profile shared by customers and cooks. [extra] lets the cook profile add
 /// its own sections (photo, schedule) above the common settings.
@@ -29,13 +30,16 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authControllerProvider).user;
+    final auth = ref.watch(authControllerProvider);
+    final user = auth.user;
+    final asCook = auth.actsAsCook;
     final locale = ref.watch(localeProvider);
     return Scaffold(
       appBar: AppBar(title: Text(context.t('l_Profile'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          const ModeSwitchTile(),
           if (showAccountCard)
             SurfaceCard(
               child: Row(
@@ -77,9 +81,7 @@ class ProfileScreen extends ConsumerWidget {
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         Text(
-                          context.t(
-                            user?.isCook ?? false ? 'l_Cook' : 'l_Client',
-                          ),
+                          context.t(asCook ? 'l_Cook' : 'l_Client'),
                           style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.primaryText,
@@ -115,7 +117,7 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 onTap: () => _changePassword(context, ref),
               ),
-              if (!(user?.isCook ?? false))
+              if (!asCook)
                 ListTile(
                   leading: const Icon(Icons.block_rounded),
                   title: Text(context.t('l_Blocked_users')),
@@ -146,9 +148,7 @@ class ProfileScreen extends ConsumerWidget {
                 leading: const Icon(Icons.handshake_outlined),
                 title: Text(context.t('l_Legal_offer')),
                 onTap: () => context.push(
-                  (user?.isCook ?? false)
-                      ? '/legal/offerCook'
-                      : '/legal/offerClient',
+                  asCook ? '/legal/offerCook' : '/legal/offerClient',
                 ),
               ),
             ],

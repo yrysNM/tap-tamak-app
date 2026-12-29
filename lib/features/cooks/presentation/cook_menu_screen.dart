@@ -30,11 +30,11 @@ class CookMenuScreen extends ConsumerStatefulWidget {
 class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
   final _busy = <String>{};
 
-  Future<void> _setQuantity(Dish dish, int qty, {bool tooFar = false}) async {
+  Future<void> _setQuantity(Dish dish, int qty, {bool blocked = false}) async {
     if (_busy.contains(dish.id)) return;
-    // A cook too far from the client takes no orders from them: dishes can
-    // only be taken out of the basket, not added.
-    if (tooFar &&
+    // A cook too far away, or the client's own kitchen, takes no orders from
+    // them: dishes can only be taken out of the basket, not added.
+    if (blocked &&
         qty > (ref.read(basketProvider).value?.quantityOf(dish.id) ?? 0)) {
       return;
     }
@@ -71,7 +71,7 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
         title: Text(menu.value?.cook.businessName ?? ''),
         actions: [
           const BasketButton(),
-          if (menu.hasValue)
+          if (menu.hasValue && !menu.requireValue.cook.isOwn)
             PopupMenuButton<String>(
               onSelected: (v) {
                 final cook = menu.requireValue.cook;
@@ -108,7 +108,11 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
         value: menu,
         onRetry: () => ref.invalidate(cookMenuProvider(widget.cookId)),
         data: (m) {
-          final tooFar = cookTooFar(m.cook, me);
+          final own = m.cook.isOwn;
+          final tooFar = !own && cookTooFar(m.cook, me);
+          final blockedKey = own
+              ? 'l_Own_kitchen_short'
+              : (tooFar ? 'l_Too_far_short' : null);
           return RefreshIndicator(
             onRefresh: () =>
                 ref.refresh(cookMenuProvider(widget.cookId).future),
@@ -116,6 +120,14 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
               padding: const EdgeInsets.only(bottom: 120),
               children: [
                 _CookHeader(cook: m.cook),
+                if (own)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _Notice(
+                      icon: Icons.soup_kitchen_rounded,
+                      text: context.t('l_Own_kitchen_notice'),
+                    ),
+                  ),
                 if (tooFar)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -158,8 +170,9 @@ class _CookMenuScreenState extends ConsumerState<CookMenuScreen> {
                       dish: d,
                       quantity: basket.quantityOf(d.id),
                       busy: _busy.contains(d.id),
-                      tooFar: tooFar,
-                      onChanged: (q) => _setQuantity(d, q, tooFar: tooFar),
+                      blockedKey: blockedKey,
+                      onChanged: (q) =>
+                          _setQuantity(d, q, blocked: blockedKey != null),
                       onTap: () => _showDish(context, d),
                     ),
               ],
@@ -519,15 +532,15 @@ class _DishTile extends StatelessWidget {
     required this.busy,
     required this.onChanged,
     required this.onTap,
-    this.tooFar = false,
+    this.blockedKey,
   });
 
   final Dish dish;
   final int quantity;
   final bool busy;
 
-  /// The cook is too far from the client: nothing more can be added.
-  final bool tooFar;
+  /// Why nothing more can be added (cook too far, own kitchen); null if it can.
+  final String? blockedKey;
   final ValueChanged<int> onChanged;
   final VoidCallback onTap;
 
@@ -588,12 +601,11 @@ class _DishTile extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (!available || (tooFar && quantity == 0))
+                            if (!available ||
+                                (blockedKey != null && quantity == 0))
                               Text(
                                 context.t(
-                                  available
-                                      ? 'l_Too_far_short'
-                                      : 'l_Unavailable',
+                                  available ? blockedKey! : 'l_Unavailable',
                                 ),
                                 style: const TextStyle(
                                   fontSize: 13,

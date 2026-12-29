@@ -17,6 +17,7 @@ import '../../auth/data/auth_models.dart';
 import '../../checkout/presentation/address_map_picker.dart';
 import '../../geo/data/geo.dart';
 import '../../profile/profile_screen.dart';
+import '../../shell/mode_switch.dart';
 import '../data/cook_api.dart';
 
 const minKitchenPhotos = 3;
@@ -79,6 +80,12 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen>
         title: Text(context.t('l_Verification_title')),
         actions: [
           IconButton(
+            tooltip: context.t('l_Switch_to_client'),
+            icon: const Icon(Icons.shopping_bag_outlined),
+            onPressed: () =>
+                ref.read(authControllerProvider.notifier).setClientMode(true),
+          ),
+          IconButton(
             tooltip: context.t('l_Support'),
             icon: const Icon(Icons.support_agent_rounded),
             onPressed: () => showSupportSheet(context),
@@ -138,7 +145,9 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen>
                     ),
                   ),
                 ],
-                const SizedBox(height: 40),
+                const SizedBox(height: 24),
+                const ModeSwitchTile(),
+                const SizedBox(height: 10),
                 const _LogoutLink(),
               ],
             ),
