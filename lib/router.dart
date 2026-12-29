@@ -23,6 +23,7 @@ import 'features/cooks/presentation/home_screen.dart';
 import 'features/orders/presentation/orders_screen.dart';
 import 'features/legal/legal_screen.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/shell/kitchen_orders_banner.dart';
 import 'features/shell/main_shell.dart';
 
 const _authPaths = {'/login', '/register', '/forgot-password', '/role'};
@@ -46,9 +47,9 @@ String? resolveRedirect(AuthState auth, String location) {
 
   final cookHome = auth.isApprovedCook ? '/cook/dashboard' : '/cook/verify';
   if (isAuthPage || path == '/splash' || path == '/') {
-    return auth.isCook ? cookHome : '/home';
+    return auth.actsAsCook ? cookHome : '/home';
   }
-  if (auth.isCook) {
+  if (auth.actsAsCook) {
     if (!isCookRoute) return cookHome;
     final onVerify = path == '/cook/verify';
     if (!auth.isApprovedCook && !onVerify) return '/cook/verify';
@@ -65,7 +66,8 @@ class _AuthListenable extends ChangeNotifier {
     ref.listen<AuthState>(authControllerProvider, (prev, next) {
       if (prev?.status != next.status ||
           prev?.user?.role != next.user?.role ||
-          prev?.verificationStatus != next.verificationStatus) {
+          prev?.verificationStatus != next.verificationStatus ||
+          prev?.clientMode != next.clientMode) {
         notifyListeners();
       }
     });
@@ -116,7 +118,11 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Customer tabs.
       StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => MainShell(shell: shell, tabs: clientTabs),
+        builder: (_, _, shell) => MainShell(
+          shell: shell,
+          tabs: clientTabs,
+          banner: const KitchenOrdersBanner(),
+        ),
         branches: [
           _branch('/home', const HomeScreen()),
           _branch('/orders', const OrdersScreen()),

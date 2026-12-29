@@ -151,5 +151,11 @@
   "l_Update_required": "Қосымшаны жаңартыңыз",
   "l_Update_required_text": "Бұл нұсқа ескірді. Жалғастыру үшін дүкеннен жаңа нұсқасын орнатыңыз.",
   "l_Update_now": "Жаңарту",
-  "l_Store_open_failed": "Дүкен ашылмады. App Store немесе Google Play-ден TapTamaq деп іздеңіз."
+  "l_Store_open_failed": "Дүкен ашылмады. App Store немесе Google Play-ден TapTamaq деп іздеңіз.",
+  "l_Switch_to_client": "Клиент режиміне өту",
+  "l_Switch_to_client_hint": "Басқа аспаздардан тапсырыс беріңіз",
+  "l_Switch_to_cook": "Аспаз режиміне өту",
+  "l_Switch_to_cook_hint": "Мәзіріңіз бен клиенттердің тапсырыстары",
+  "l_Own_kitchen_notice": "Бұл — сіздің ас үйіңіз, клиенттер оны осылай көреді. Өзіңізге тапсырыс бере алмайсыз.",
+  "l_Own_kitchen_short": "Өз тағамыңыз"
 }

@@ -151,5 +151,11 @@
   "l_Update_required": "Обновите приложение",
   "l_Update_required_text": "Эта версия устарела. Чтобы продолжить, установите новую версию из магазина.",
   "l_Update_now": "Обновить",
-  "l_Store_open_failed": "Не удалось открыть магазин. Найдите TapTamaq в App Store или Google Play."
+  "l_Store_open_failed": "Не удалось открыть магазин. Найдите TapTamaq в App Store или Google Play.",
+  "l_Switch_to_client": "Перейти в режим клиента",
+  "l_Switch_to_client_hint": "Заказывайте еду у других поваров",
+  "l_Switch_to_cook": "Перейти в режим повара",
+  "l_Switch_to_cook_hint": "Ваше меню и заказы клиентов",
+  "l_Own_kitchen_notice": "Это ваша кухня — так её видят клиенты. Заказать у себя нельзя.",
+  "l_Own_kitchen_short": "Ваше блюдо"
 }
